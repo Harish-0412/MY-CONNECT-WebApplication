@@ -12,7 +12,11 @@ class WorkspaceTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected $seed = true;
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed();
+    }
 
     public static function workspaces(): array
     {
@@ -28,7 +32,7 @@ class WorkspaceTest extends TestCase
     #[DataProvider('workspaces')]
     public function test_directory_uses_session_scope(string $employee, string $role, array $visible): void
     {
-        $this->actingAs(User::where('email', $employee.'@example.test')->firstOrFail());
+        $this->demoSession($employee);
         $this->getJson('/api/v1/me')->assertOk()->assertJsonPath('data.role', $role);
         $result = $this->getJson('/api/v1/workspace?branch_id=pune&role=super_admin')
             ->assertOk()->assertJsonPath('meta.total', count($visible));
@@ -41,14 +45,14 @@ class WorkspaceTest extends TestCase
     public function test_unauthenticated_and_offboarded_requests_have_stable_error_codes(): void
     {
         $this->getJson('/api/v1/workspace')->assertUnauthorized()->assertJsonPath('error.code', 'UNAUTHENTICATED');
-        $this->actingAs(User::where('email', 'tara@example.test')->firstOrFail());
+        $this->demoSession('tara');
         $this->getJson('/api/v1/me')->assertForbidden()->assertJsonPath('error.code', 'FORBIDDEN');
         $this->getJson('/api/v1/workspace')->assertForbidden()->assertJsonPath('error.code', 'FORBIDDEN');
     }
 
     public function test_directory_pagination_validation_and_empty_page(): void
     {
-        $this->actingAs(User::where('email', 'mira@example.test')->firstOrFail());
+        $this->demoSession('mira');
         $this->getJson('/api/v1/workspace?page=-1')->assertUnprocessable()
             ->assertJsonPath('error.code', 'VALIDATION_FAILED')->assertJsonStructure(['error' => ['fields' => ['page']]]);
         $this->getJson('/api/v1/workspace?page=2')->assertOk()->assertJsonPath('data', [])
@@ -74,5 +78,12 @@ class WorkspaceTest extends TestCase
         $this->getJson('/api/v1/capabilities')->assertOk()->assertJsonPath('data.demo_sessions', false);
         $this->postJson('/api/v1/demo/session', ['employee_id' => 'anika'])
             ->assertNotFound()->assertJsonPath('error.code', 'NOT_FOUND');
+    }
+
+    private function demoSession(string $employee): void
+    {
+        $user = User::where('email', $employee.'@example.test')->firstOrFail();
+        $this->actingAs($user)->withHeader('Origin', 'http://localhost')
+            ->withSession(['identity.version' => $user->session_version, 'identity.demo' => true]);
     }
 }

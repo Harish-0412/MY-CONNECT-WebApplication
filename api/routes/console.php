@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
+require __DIR__.'/workforce.php';
+
 Schedule::call(fn () => Cache::put('phase0:scheduler', now()->toIso8601String(), now()->addMinutes(3)))
     ->name('phase0-scheduler-heartbeat')->everyMinute();
 

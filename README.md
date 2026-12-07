@@ -1,6 +1,6 @@
 # MY CONNECT
 
-Phase 0 bootstraps the Laravel API, Next.js web workspace, development services, staging build and telephony proof. See the [implementation plan](MY-CONNECT-IMPLEMENTATION-PLAN.md#phase-0-setup-and-provider-feasibility) and the [provider proof record](docs/provider-proof.md).
+The Laravel API and Next.js workspace support real account activation, password recovery, administrator MFA, and employee lifecycle management. See the [implementation plan](MY-CONNECT-IMPLEMENTATION-PLAN.md), the [identity and workforce runbook](docs/identity-workforce.md), the [Developer A Tier 1 handoff](docs/developer-a-tier1-handoff.md), and the [provider proof record](docs/provider-proof.md).
 
 ## Start locally
 
@@ -12,9 +12,9 @@ docker compose build api web
 docker compose up -d --no-build
 ~~~
 
-Open [localhost:8080](http://localhost:8080). Choose a synthetic identity and use **Preview** for the bundled fixture or **Use API session** to exercise a Laravel session and its server-enforced scope. The gateway exposes a single loopback port. It forwards /api/v1, /sanctum/csrf-cookie and /up to Laravel, and serves the remaining paths from Next.js. MySQL, Redis and the S3-compatible SeaweedFS store run on the container network.
+Open [localhost:8080](http://localhost:8080) after provisioning your first administrator. The runbook explains how to provision an organization and its first teams. The gateway forwards /api/v1, /sanctum/csrf-cookie and /up to Laravel and serves the remaining paths from Next.js. MySQL, Redis, the S3-compatible store, and the SMTP inbox run on the container network. Mail delivered to the local SMTP inbox is visible at [localhost:8025](http://localhost:8025).
 
-The migration service seeds the local database on startup. Repeat the fixture with db:seed. The seeder uses stable employee and resource IDs and preserves the user IDs and generated credentials on repeat runs. Its data and reserved test phone strings are synthetic.
+The migration service starts with an empty workforce. To rerun the isolated Phase 0 regression, explicitly set PHASE0_DEMO_SESSIONS=true in the local .env, recreate api and web, and run db:seed. Open /demo for the fixture workspace. Its stable identities and reserved phone strings are synthetic.
 
 ~~~sh
 docker compose exec --user www-data api php artisan db:seed
@@ -37,7 +37,7 @@ The last command checks MySQL, a private S3 object write/read/delete, a worker-p
 
 [OpenAPI](contracts/openapi.yaml) defines identifiers, scope, pagination, session paths, errors and the synthetic event shape. Refresh the generated web types with pnpm --dir web contract. CI checks the result against the committed types.
 
-Sessions are same-origin. Mutations fetch /sanctum/csrf-cookie and send the URL-decoded XSRF-TOKEN value in X-XSRF-TOKEN. The separate session cookie is host-only, HttpOnly, SameSite=Lax and Secure on staging. The local fixture sign-in route requires the local or testing environment and explicit enablement. Staging boots with the fixture sign-in endpoint absent. Real account onboarding, passwords, MFA and access management are Tier 1.
+Sessions are same-origin. Mutations fetch /sanctum/csrf-cookie and send the URL-decoded XSRF-TOKEN value in X-XSRF-TOKEN. The separate session cookie is host-only, HttpOnly, SameSite=Lax and Secure on staging. The local fixture sign-in route requires explicit enablement in a local or testing environment.
 
 ## Verification
 
@@ -53,13 +53,13 @@ docker run --rm my-connect-api-ci composer lint
 docker run --rm my-connect-api-ci composer test
 ~~~
 
-Browser tests use the running local stack. Set PLAYWRIGHT_BASE_URL when using a different local port. They cover preview and authenticated role journeys, session refresh and sign-out, CSRF rejection, offboarding and mobile keyboard access. CI also builds the runtime images, starts a clean stack, checks the infrastructure and uploads a SHA-tagged staging image archive.
+Browser tests use the running local stack. Set PLAYWRIGHT_BASE_URL when using a different local port. Run pnpm --dir web test:e2e tier1.spec.ts for the clean workforce journey, or workspace.spec.ts after enabling the Phase 0 fixture. CI runs the workforce journey before adding fixture data, verifies the infrastructure, and uploads a SHA-tagged staging image archive.
 
 ## Staging
 
 The Compose staging profile uses the same verified API and web images, a dedicated MySQL and Redis instance, external private S3-compatible storage and a single HTTPS gateway. A dedicated staging host, its DNS name, and an environment-specific secret store and bucket are required. Provision DNS and ports 80/443 for Caddy certificate issuance. Restrict human access using your organization's staging access controls while keeping certificate validation reachable.
 
-Load the archive from a successful Phase 0 workflow in a checkout of the same SHA. Copy .env.staging.example to .env.staging, populate it from the staging secret store, and set MY_CONNECT_IMAGE_TAG to the workflow SHA. Generate a separate Laravel key and service passwords for this environment. Provision a private, encrypted bucket and access limited to its required operations. For AWS S3, keep Block Public Access enabled and use bucket-owner-enforced ownership. The staging configuration defaults the upload ACL to bucket-owner-full-control for compatibility with that ownership mode.
+Load the archive from a successful build workflow in a checkout of the same SHA. Copy .env.staging.example to .env.staging, populate it from the staging secret store, and set MY_CONNECT_IMAGE_TAG to the workflow SHA. Configure the authorized staging SMTP relay and sender. Generate a separate Laravel key and service passwords for this environment. Provision a private, encrypted bucket and access limited to its required operations. For AWS S3, keep Block Public Access enabled and use bucket-owner-enforced ownership. The staging configuration defaults the upload ACL to bucket-owner-full-control for compatibility with that ownership mode.
 
 ~~~sh
 docker load -i staging-images.tar.gz

@@ -1,0 +1,168 @@
+<?php
+
+namespace App\Identity;
+
+use App\Models\User;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use stdClass;
+
+final class EmployeeLifecycle
+{
+    public function __construct(private WorkforceAccess $access, private InvitationService $invitations) {}
+
+    public function invite(User $actor, array $input): string
+    {
+        return DB::transaction(function () use ($actor, $input): string {
+            $manager = $this->lockManager($actor);
+            $scope = $this->validateScope($manager, $input);
+
+            return $this->createPending($manager->organization_id, $input['name'], $input['email'], $scope);
+        }, 3);
+    }
+
+    public function update(User $actor, string $id, array $input): void
+    {
+        DB::transaction(function () use ($actor, $id, $input): void {
+            $manager = $this->lockManager($actor);
+            $employee = $this->managed($manager, $id, lock: true);
+            $this->checkRevision($employee, $input['revision']);
+            $scope = $this->validateScope($manager, $input);
+            $user = User::whereKey($employee->user_id)->lockForUpdate()->firstOrFail();
+            $changed = $employee->branch_id !== $scope['branch_id'] || $employee->team_id !== $scope['team_id']
+                || $employee->role !== $scope['role'];
+            if ($changed) {
+                $this->recordMembership($id, $scope);
+                $user->session_version++;
+            }
+            $user->name = $input['name'];
+            $user->save();
+            $extension = $employee->extension ?? ($this->access->requiresTeam($scope['role']) ? $this->reserveExtension($id) : null);
+            DB::table('employees')->where('id', $id)->update($scope + [
+                'extension' => $extension, 'revision' => $employee->revision + 1,
+            ]);
+        }, 3);
+    }
+
+    public function deactivate(User $actor, string $id, int $revision): void
+    {
+        DB::transaction(function () use ($actor, $id, $revision): void {
+            $employee = $this->managed($this->lockManager($actor), $id, lock: true);
+            $this->checkRevision($employee, $revision);
+            DB::table('employees')->where('id', $id)->update(['active' => false, 'revision' => $employee->revision + 1]);
+            DB::table('employee_memberships')->where('employee_id', $id)->whereNull('ended_at')
+                ->update(['ended_at' => now('UTC')->format('Y-m-d H:i:s.u')]);
+            DB::table('extension_reservations')->where('employee_id', $id)->whereNull('retired_at')
+                ->update(['retired_at' => now('UTC')]);
+            DB::table('employee_invitations')->where('employee_id', $id)->whereNull('accepted_at')->delete();
+            $user = User::whereKey($employee->user_id)->lockForUpdate()->firstOrFail();
+            $user->forceFill(['session_version' => $user->session_version + 1, 'remember_token' => null])->save();
+            DB::table('password_reset_tokens')->where('email', $user->email)->delete();
+        }, 3);
+    }
+
+    public function resend(User $actor, string $id): void
+    {
+        DB::transaction(function () use ($actor, $id): void {
+            $employee = $this->managed($this->lockManager($actor), $id, lock: true);
+            $this->invitations->issue($employee, User::whereKey($employee->user_id)->firstOrFail());
+        }, 3);
+    }
+
+    public function managed(stdClass $actor, string $id, bool $lock = false): stdClass
+    {
+        $query = $this->access->directory(DB::table('employees'), $actor)->where('employees.id', $id)
+            ->whereIn('role', $this->access->manageableRoles($actor));
+        $employee = ($lock ? $query->lockForUpdate() : $query)->first();
+        abort_unless($employee, 404);
+
+        return $employee;
+    }
+
+    public function createPending(string $organization, string $name, string $email, array $scope): string
+    {
+        if (User::where('email', $email)->exists()) {
+            throw ValidationException::withMessages(['email' => 'This email address cannot be invited.']);
+        }
+        $user = User::create(['name' => $name, 'email' => $email, 'password' => Str::random(48)]);
+        $id = (string) Str::ulid();
+        $employee = ['id' => $id, 'user_id' => $user->id, 'organization_id' => $organization, 'active' => true] + $scope;
+        DB::table('employees')->insert($employee);
+        if ($this->access->requiresTeam($scope['role'])) {
+            DB::table('employees')->where('id', $id)->update(['extension' => $this->reserveExtension($id)]);
+        }
+        $this->recordMembership($id, $scope);
+        $this->invitations->issue((object) $employee, $user);
+
+        return $id;
+    }
+
+    private function lockManager(User $user): stdClass
+    {
+        $employee = DB::table('employees')->where('user_id', $user->id)->lockForUpdate()->first();
+        abort_unless($employee?->active && $this->access->manageableRoles($employee) !== [], 403);
+        abort_unless((int) User::whereKey($user->id)->value('session_version') === $user->session_version, 401);
+
+        return $employee;
+    }
+
+    private function checkRevision(stdClass $employee, int $revision): void
+    {
+        abort_unless($employee->active && (int) $employee->revision === $revision, 409);
+    }
+
+    private function validateScope(stdClass $actor, array $input): array
+    {
+        abort_unless(in_array($input['role'], $this->access->manageableRoles($actor), true), 403);
+        $branch = DB::table('branches')->where('organization_id', $actor->organization_id)
+            ->where('id', $input['branch_id'])->first();
+        if (! $branch || ($actor->branch_id !== null && $actor->branch_id !== $branch->id)) {
+            throw ValidationException::withMessages(['branch_id' => 'Choose a branch in your management scope.']);
+        }
+
+        $team = $input['team_id'] ?? null;
+        $requiresTeam = $this->access->requiresTeam($input['role']);
+        if ($requiresTeam && ! DB::table('teams')->where('branch_id', $branch->id)->where('id', $team)->exists()) {
+            throw ValidationException::withMessages(['team_id' => 'Choose a team in the selected branch.']);
+        }
+        if (! $requiresTeam && $team !== null) {
+            throw ValidationException::withMessages(['team_id' => 'Branch administrators have branch-wide membership.']);
+        }
+
+        return ['role' => $input['role'], 'branch_id' => $branch->id, 'team_id' => $team,
+            'endpoint' => isset($input['endpoint']) ? Crypt::encryptString($input['endpoint']) : null];
+    }
+
+    private function recordMembership(string $id, array $scope): void
+    {
+        $now = now('UTC')->format('Y-m-d H:i:s.u');
+        DB::table('employee_memberships')->where('employee_id', $id)->whereNull('ended_at')->update(['ended_at' => $now]);
+        DB::table('employee_memberships')->insert([
+            'employee_id' => $id, 'branch_id' => $scope['branch_id'], 'team_id' => $scope['team_id'],
+            'role' => $scope['role'], 'started_at' => $now,
+        ]);
+    }
+
+    private function reserveExtension(string $employee): string
+    {
+        $start = config('identity.extension_start');
+        $end = config('identity.extension_end');
+        abort_unless($start > 0 && $start <= $end && $end <= 9_999_999_999_999_999, 503);
+        $next = (int) DB::table('extension_allocator')->where('id', 1)->lockForUpdate()->value('next_extension');
+        for ($extension = max($start, $next); $extension <= $end; $extension++) {
+            if (DB::table('employees')->where('extension', (string) $extension)->exists()
+                || DB::table('extension_reservations')->where('extension', (string) $extension)->exists()) {
+                continue;
+            }
+            DB::table('extension_reservations')->insert([
+                'extension' => (string) $extension, 'employee_id' => $employee, 'assigned_at' => now('UTC'),
+            ]);
+            DB::table('extension_allocator')->where('id', 1)->update(['next_extension' => $extension + 1]);
+
+            return (string) $extension;
+        }
+        abort(409, 'The configured extension range has no remaining extensions.');
+    }
+}

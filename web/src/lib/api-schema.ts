@@ -122,8 +122,206 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Sign out and invalidate the browser session */
+        /** Clear the browser session and any pending sign-in challenge */
         delete: operations["closeSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["signIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/mfa/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeMfaChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/mfa/enrollment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["beginMfaEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/mfa/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmMfaEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/accept-invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["requestPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workforce/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["workforceOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workforce/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEmployees"];
+        put?: never;
+        post: operations["inviteEmployee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workforce/employees/{employee}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        get: operations["employeeDetails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateEmployee"];
+        trace?: never;
+    };
+    "/api/v1/workforce/employees/{employee}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deactivateEmployee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workforce/employees/{employee}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resendEmployeeInvitation"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -133,10 +331,61 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PasswordLinkInput: {
+            token: string;
+            /** Format: password */
+            password: string;
+            /** Format: password */
+            password_confirmation: string;
+        };
+        Revision: {
+            revision: number;
+        };
+        EmployeeChanges: {
+            name: string;
+            role: components["schemas"]["Role"];
+            branch_id: string;
+            team_id?: string | null;
+            endpoint?: string | null;
+        };
+        ManagedEmployee: {
+            id: string;
+            name: string;
+            role: components["schemas"]["Role"];
+            branch_id: string;
+            team_id: string | null;
+            extension: string | null;
+            revision: number;
+            /** @enum {string} */
+            status: "invited" | "active" | "offboarded";
+        };
+        EmployeeMembership: {
+            branch_id: string | null;
+            team_id: string | null;
+            role: components["schemas"]["Role"];
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            ended_at: string | null;
+        };
+        WorkforceOptions: {
+            roles: components["schemas"]["Role"][];
+            team_required_roles: components["schemas"]["Role"][];
+            branches: {
+                id: string;
+                name: string;
+            }[];
+            teams: {
+                id: string;
+                name: string;
+                branch_id: string;
+            }[];
+        };
         /** @enum {string} */
         Role: "super_admin" | "branch_admin" | "team_leader" | "employee";
         EmployeeSession: {
             employee_id: string;
+            mfa_enrollment_required: boolean;
             name: string;
             role: components["schemas"]["Role"];
             scope: {
@@ -147,7 +396,7 @@ export interface components {
                 team_id: string | null;
                 team_name: string | null;
             };
-            permissions: ("workspace.read" | "directory.read")[];
+            permissions: ("workspace.read" | "directory.read" | "workforce.manage")[];
         };
         DirectoryPage: {
             data: components["schemas"]["DirectoryMember"][];
@@ -169,7 +418,7 @@ export interface components {
         };
         ApiError: {
             /** @enum {string} */
-            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "CSRF_TOKEN_MISMATCH" | "VALIDATION_FAILED" | "RATE_LIMITED" | "INTERNAL_ERROR";
+            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "CSRF_TOKEN_MISMATCH" | "VALIDATION_FAILED" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR";
             message: string;
             fields?: {
                 [key: string]: string[];
@@ -188,6 +437,20 @@ export interface components {
         };
     };
     responses: {
+        /** @description Next step in the current browser session */
+        IdentityState: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    data: {
+                        /** @enum {string} */
+                        state: "authenticated" | "mfa_challenge" | "mfa_enrollment";
+                    };
+                };
+            };
+        };
         /** @description Stable API error */
         Error: {
             headers: {
@@ -201,6 +464,7 @@ export interface components {
         };
     };
     parameters: {
+        EmployeeId: string;
         /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
         CsrfHeader: string;
     };
@@ -370,8 +634,400 @@ export interface operations {
                 };
                 content?: never;
             };
-            401: components["responses"]["Error"];
             419: components["responses"]["Error"];
+        };
+    };
+    signIn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                    /** Format: password */
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["IdentityState"];
+            422: components["responses"]["Error"];
+        };
+    };
+    completeMfaChallenge: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    recovery: boolean;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["IdentityState"];
+            401: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    beginMfaEnrollment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Setup information for the current pending administrator enrollment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            secret: string;
+                            qr_code: string;
+                        };
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    confirmMfaEnrollment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description One-time display of administrator recovery codes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            recovery_codes: string[];
+                        };
+                    };
+                };
+            };
+            422: components["responses"]["Error"];
+        };
+    };
+    acceptInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordLinkInput"];
+            };
+        };
+        responses: {
+            /** @description Account activated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["Error"];
+        };
+    };
+    requestPasswordReset: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Request accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordLinkInput"] & {
+                    /** Format: email */
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Password reset and previous sessions invalidated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["Error"];
+        };
+    };
+    workforceOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Roles, branches and teams available to the signed-in administrator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WorkforceOptions"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    listEmployees: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bounded list of manageable employees */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ManagedEmployee"][];
+                        meta: {
+                            page: number;
+                            per_page: number;
+                            total: number;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    inviteEmployee: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmployeeChanges"] & {
+                    /** Format: email */
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Employee created and invitation queued */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            id: string;
+                        };
+                    };
+                };
+            };
+            422: components["responses"]["Error"];
+        };
+    };
+    employeeDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped employee, endpoint and membership history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ManagedEmployee"] & {
+                            /** Format: email */
+                            email: string;
+                            endpoint: string | null;
+                            memberships: components["schemas"]["EmployeeMembership"][];
+                        };
+                    };
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    updateEmployee: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmployeeChanges"] & components["schemas"]["Revision"];
+            };
+        };
+        responses: {
+            /** @description Employee updated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deactivateEmployee: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Revision"];
+            };
+        };
+        responses: {
+            /** @description Employee deactivated and extension retired */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Error"];
+        };
+    };
+    resendEmployeeInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A replacement invitation was queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Error"];
         };
     };
 }

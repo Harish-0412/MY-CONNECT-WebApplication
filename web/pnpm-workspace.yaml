@@ -1,2 +1,18 @@
 allowBuilds:
   sharp: true
+
+# The reviewed, integrity-locked Next 16.5.1 release was published on the day
+# the initial workflow first ran. Other packages retain the release-age gate.
+minimumReleaseAgeExclude:
+  - next@16.5.1
+  - eslint-config-next@16.5.1
+  - '@next/env@16.5.1'
+  - '@next/eslint-plugin-next@16.5.1'
+  - '@next/swc-darwin-arm64@16.5.1'
+  - '@next/swc-darwin-x64@16.5.1'
+  - '@next/swc-linux-arm64-gnu@16.5.1'
+  - '@next/swc-linux-arm64-musl@16.5.1'
+  - '@next/swc-linux-x64-gnu@16.5.1'
+  - '@next/swc-linux-x64-musl@16.5.1'
+  - '@next/swc-win32-arm64-msvc@16.5.1'
+  - '@next/swc-win32-x64-msvc@16.5.1'

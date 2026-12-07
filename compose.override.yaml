@@ -3,14 +3,13 @@ x-local-environment: &local-environment
   APP_URL: "http://localhost:${MY_CONNECT_LOCAL_PORT:-8080}"
   SANCTUM_STATEFUL_DOMAINS: "localhost:${MY_CONNECT_LOCAL_PORT:-8080},127.0.0.1:${MY_CONNECT_LOCAL_PORT:-8080}"
   SESSION_SECURE_COOKIE: "false"
-  PHASE0_DEMO_SESSIONS: "true"
+  PHASE0_DEMO_SESSIONS: "${PHASE0_DEMO_SESSIONS:-false}"
   AWS_ENDPOINT: http://objects:8333
   AWS_USE_PATH_STYLE_ENDPOINT: "true"
 
 services:
   migrate:
     environment: *local-environment
-    command: ["php", "artisan", "migrate", "--seed", "--force", "--isolated"]
 
   api:
     build:
@@ -25,9 +24,17 @@ services:
     environment: *local-environment
 
   web:
+    environment:
+      PHASE0_DEMO_SESSIONS: "${PHASE0_DEMO_SESSIONS:-false}"
     build:
       context: .
       dockerfile: web/Dockerfile
+
+  mail:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MY_CONNECT_MAIL_PORT:-8025}:8025"
 
   objects:
     image: chrislusf/seaweedfs:4.56

@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Identity\EmployeeLifecycle;
+use App\Identity\WorkforceAccess;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use stdClass;
+
+final class EmployeeController
+{
+    public function __construct(private WorkforceAccess $access, private EmployeeLifecycle $employees) {}
+
+    public function options(Request $request): JsonResponse
+    {
+        $actor = $this->manager($request);
+        $branches = DB::table('branches')->where('organization_id', $actor->organization_id)
+            ->when($actor->branch_id, fn ($query, $branch) => $query->where('id', $branch))
+            ->orderBy('name')->get(['id', 'name']);
+        $teams = DB::table('teams')->whereIn('branch_id', $branches->pluck('id'))
+            ->orderBy('name')->get(['id', 'branch_id', 'name']);
+
+        $roles = $this->access->manageableRoles($actor);
+
+        return response()->json(['data' => [
+            'roles' => $roles, 'team_required_roles' => array_values(array_filter($roles, $this->access->requiresTeam(...))),
+            'branches' => $branches, 'teams' => $teams,
+        ]]);
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $actor = $this->manager($request);
+        $input = $request->validate(['page' => ['sometimes', 'integer', 'min:1', 'max:1000000']]);
+        $page = $this->access->directory(DB::table('employees')->join('users', 'users.id', '=', 'employees.user_id'), $actor)
+            ->whereIn('employees.role', $this->access->manageableRoles($actor))
+            ->orderBy('users.name')->orderBy('employees.id')->paginate(25, [
+                'employees.id', 'users.name', 'users.email_verified_at', 'employees.role',
+                'employees.branch_id', 'employees.team_id', 'employees.extension', 'employees.active', 'employees.revision',
+            ], page: $input['page'] ?? 1);
+
+        return response()->json([
+            'data' => $page->getCollection()->map(fn (stdClass $employee) => $this->summary($employee))->all(),
+            'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+        ]);
+    }
+
+    public function show(Request $request, string $employee): JsonResponse
+    {
+        $record = $this->employees->managed($this->manager($request), $employee);
+        $user = User::findOrFail($record->user_id);
+        $record->name = $user->name;
+        $record->email_verified_at = $user->email_verified_at;
+        $history = DB::table('employee_memberships')->where('employee_id', $employee)->orderBy('id')
+            ->get(['branch_id', 'team_id', 'role', 'started_at', 'ended_at']);
+        $actor = $request->attributes->get('workforce.employee');
+        if ($actor->branch_id !== null) {
+            $history = $history->where('branch_id', $actor->branch_id)->values();
+        }
+
+        return response()->json(['data' => $this->summary($record) + [
+            'email' => $user->email,
+            'endpoint' => $record->endpoint === null ? null : Crypt::decryptString($record->endpoint),
+            'memberships' => $history->map(fn ($entry) => [
+                ...((array) $entry),
+                'started_at' => Carbon::parse($entry->started_at, 'UTC')->toISOString(),
+                'ended_at' => $entry->ended_at ? Carbon::parse($entry->ended_at, 'UTC')->toISOString() : null,
+            ]),
+        ]]);
+    }
+
+    public function invite(Request $request): JsonResponse
+    {
+        $this->manager($request);
+        $input = $this->input($request, invite: true);
+        $input['email'] = Str::lower($input['email']);
+        $id = $this->employees->invite($request->user(), $input);
+
+        return response()->json(['data' => ['id' => $id]], 201);
+    }
+
+    public function update(Request $request, string $employee): Response
+    {
+        $this->manager($request);
+        $this->employees->update($request->user(), $employee, $this->input($request));
+
+        return response()->noContent();
+    }
+
+    public function deactivate(Request $request, string $employee): Response
+    {
+        $this->manager($request);
+        $input = $request->validate(['revision' => ['required', 'integer', 'min:1']]);
+        $this->employees->deactivate($request->user(), $employee, $input['revision']);
+
+        return response()->noContent();
+    }
+
+    public function resend(Request $request, string $employee): Response
+    {
+        $this->manager($request);
+        $this->employees->resend($request->user(), $employee);
+
+        return response()->noContent(202);
+    }
+
+    private function manager(Request $request): stdClass
+    {
+        $actor = $request->attributes->get('workforce.employee');
+        abort_unless($this->access->manageableRoles($actor) !== [], 403);
+
+        return $actor;
+    }
+
+    private function input(Request $request, bool $invite = false): array
+    {
+        return $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'role' => ['required', 'string', 'max:24'],
+            'branch_id' => ['required', 'string', 'max:48'],
+            'team_id' => ['nullable', 'string', 'max:48'],
+            'endpoint' => ['nullable', 'string', 'max:150', 'regex:/\A(?:\+[1-9][0-9]{6,14}|sip:[A-Za-z0-9._+%-]+@[A-Za-z0-9.-]+(?::[0-9]{1,5})?)\z/'],
+            ...($invite ? ['email' => ['required', 'email', 'max:254']] : ['revision' => ['required', 'integer', 'min:1']]),
+        ]);
+    }
+
+    private function summary(stdClass $employee): array
+    {
+        return [
+            'id' => $employee->id, 'name' => $employee->name, 'role' => $employee->role,
+            'branch_id' => $employee->branch_id, 'team_id' => $employee->team_id,
+            'extension' => $employee->extension, 'revision' => (int) $employee->revision,
+            'status' => ! $employee->active ? 'offboarded' : ($employee->email_verified_at ? 'active' : 'invited'),
+        ];
+    }
+}

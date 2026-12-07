@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Identity\BrowserIdentity;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class DemoSessionController
@@ -22,7 +22,7 @@ class DemoSessionController
             ->header('Cache-Control', 'no-store');
     }
 
-    public function store(Request $request): Response
+    public function store(Request $request, BrowserIdentity $identity): Response
     {
         abort_unless(self::enabled(), 404);
         abort_unless($request->hasSession(), 419);
@@ -30,18 +30,8 @@ class DemoSessionController
         $employee = DB::table('employees')->where('id', $input['employee_id'])->first();
         abort_unless($employee?->active, 403);
 
-        Auth::guard('web')->login(User::findOrFail($employee->user_id));
-        $request->session()->regenerate();
-
-        return response()->noContent()->header('Cache-Control', 'no-store');
-    }
-
-    public function destroy(Request $request): Response
-    {
-        abort_unless($request->hasSession(), 419);
-        Auth::guard('web')->logout();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        $identity->signIn($request, User::findOrFail($employee->user_id));
+        $request->session()->put('identity.demo', true);
 
         return response()->noContent()->header('Cache-Control', 'no-store');
     }

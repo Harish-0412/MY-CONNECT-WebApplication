@@ -1,16 +1,10 @@
 import fixture from "../../../fixtures/phase0.json";
 import type { DirectoryMember, DirectoryPage, Role } from "./api";
+export { roleLabels } from "./workspace-labels";
 
 export const organization = fixture.organization;
 export const fixtureEmployees = fixture.employees.map((member) => ({ ...member, role: member.role as Role }));
 export const defaultEmployee = "anika";
-
-export const roleLabels: Record<Role, string> = {
-  super_admin: "Super Admin",
-  branch_admin: "Branch Admin",
-  team_leader: "Team Leader",
-  employee: "Employee",
-};
 
 export function branchName(id: string | null) {
   return fixture.branches.find((branch) => branch.id === id)?.name;

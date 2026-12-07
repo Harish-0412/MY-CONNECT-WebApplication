@@ -1,5 +1,6 @@
 {$CADDY_SITE} {
 	encode zstd gzip
+	header Referrer-Policy same-origin
 
 	@api path /api /api/* /sanctum/csrf-cookie /up
 	handle @api {

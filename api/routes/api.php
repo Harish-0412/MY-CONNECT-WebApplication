@@ -1,7 +1,10 @@
 <?php
 
 use App\Http\Controllers\DemoSessionController;
+use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\IdentityController;
 use App\Http\Controllers\WorkspaceController;
+use App\Http\Middleware\RequireIdentitySession;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
@@ -11,9 +14,29 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/demo/session', [DemoSessionController::class, 'store'])->middleware('throttle:30,1');
     }
 
+    Route::delete('/session', [IdentityController::class, 'logout']);
+    Route::prefix('identity')->middleware('throttle:identity')->group(function (): void {
+        Route::post('/login', [IdentityController::class, 'login']);
+        Route::post('/mfa/challenge', [IdentityController::class, 'challenge']);
+        Route::post('/accept-invitation', [IdentityController::class, 'activate']);
+        Route::post('/forgot-password', [IdentityController::class, 'requestReset']);
+        Route::post('/reset-password', [IdentityController::class, 'reset']);
+        Route::middleware(['auth:sanctum', RequireIdentitySession::class.':enrollment'])->group(function (): void {
+            Route::post('/mfa/enrollment', [IdentityController::class, 'beginEnrollment']);
+            Route::post('/mfa/confirmation', [IdentityController::class, 'confirmEnrollment']);
+        });
+    });
     Route::middleware(['auth:sanctum', 'cache.headers:no_store'])->group(function (): void {
-        Route::get('/me', [WorkspaceController::class, 'me']);
-        Route::get('/workspace', [WorkspaceController::class, 'index']);
-        Route::delete('/session', [DemoSessionController::class, 'destroy']);
+        Route::get('/me', [WorkspaceController::class, 'me'])->middleware(RequireIdentitySession::class.':enrollment');
+        Route::get('/workspace', [WorkspaceController::class, 'index'])->middleware(RequireIdentitySession::class);
+        Route::prefix('workforce')->middleware(RequireIdentitySession::class.':workforce')->group(function (): void {
+            Route::get('/options', [EmployeeController::class, 'options']);
+            Route::get('/employees', [EmployeeController::class, 'index']);
+            Route::post('/employees', [EmployeeController::class, 'invite']);
+            Route::get('/employees/{employee}', [EmployeeController::class, 'show']);
+            Route::patch('/employees/{employee}', [EmployeeController::class, 'update']);
+            Route::post('/employees/{employee}/deactivate', [EmployeeController::class, 'deactivate']);
+            Route::post('/employees/{employee}/resend', [EmployeeController::class, 'resend'])->middleware('throttle:identity');
+        });
     });
 });

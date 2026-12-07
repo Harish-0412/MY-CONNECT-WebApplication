@@ -1,4 +1,4 @@
-name: Phase 0
+name: Build and verify
 
 on:
   push:
@@ -45,22 +45,30 @@ jobs:
           docker compose build api web
           docker compose up -d --no-build
           curl --fail --silent --show-error --retry 12 --retry-connrefused http://localhost:8080/up
-      - name: Verify fixture, fake provider and infrastructure
+      - name: Verify infrastructure
         run: |
-          docker compose exec -T --user www-data api php artisan db:seed --force
-          docker compose exec -T --user www-data api php artisan phase0:fake-proof
           for attempt in {1..6}; do
             if docker compose exec -T --user www-data api php artisan phase0:check; then exit 0; fi
             sleep 12
           done
           exit 1
-      - name: Run browser journeys
+      - name: Run identity and workforce on a clean stack
         run: |
           pnpm --dir web exec playwright install --with-deps chromium
-          pnpm --dir web test:e2e
+          pnpm --dir web test:e2e tier1.spec.ts
+      - name: Run the isolated Phase 0 regression
+        run: |
+          docker compose exec -T --user www-data api php artisan db:seed --force
+          docker compose exec -T --user www-data api php artisan phase0:fake-proof
+          PHASE0_DEMO_SESSIONS=true docker compose up -d --no-build api web gateway
+          curl --fail --silent --show-error --retry 12 --retry-connrefused http://localhost:8080/up
+          pnpm --dir web test:e2e workspace.spec.ts
       - name: Validate staging configuration and package images
         env:
           MY_CONNECT_STAGING_DOMAIN: staging.example.com
+          MAIL_HOST: smtp.example.com
+          MAIL_PORT: "587"
+          MAIL_FROM_ADDRESS: workspace@example.com
         run: |
           docker compose --env-file .env -f compose.yaml -f compose.staging.yaml config --quiet
           docker image save "my-connect/api:$MY_CONNECT_IMAGE_TAG" "my-connect/web:$MY_CONNECT_IMAGE_TAG" | gzip -1 > staging-images.tar.gz
@@ -71,7 +79,7 @@ jobs:
           compression-level: 0
           if-no-files-found: error
       - name: Show container logs on failure
-        if: failure()
+        if: failure() && hashFiles('.env') != ''
         run: docker compose logs --no-color
       - name: Stop containers
         if: always() && hashFiles('.env') != ''

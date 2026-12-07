@@ -10,7 +10,7 @@ const roles = [
 
 for (const role of roles) {
   test(role.title + " uses the same scope in preview and in a browser session", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/demo");
     const identity = page.getByLabel("Demo identity");
     await identity.selectOption(role.id);
     await page.getByRole("button", { name: "Preview", exact: true }).click();
@@ -63,7 +63,7 @@ test("CSRF and offboarded login are enforced by the API", async ({ request, base
 
 test("the mobile workspace has keyboard navigation and no detected accessibility violations", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 780 });
-  await page.goto("/");
+  await page.goto("/demo");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to workspace" })).toBeFocused();
   await page.keyboard.press("Enter");

@@ -1,0 +1,43 @@
+# Identity and employee lifecycle
+
+T1-01 and T1-04 use the same browser, API, database, and queue paths in local development and staging. The initial workforce is created through operator commands and administrator invitations. Use a dedicated database for verification runs.
+
+## Start an organization
+
+Start the stack as described in the [project setup](../README.md). Run these commands with your organization, time zone, administrator name, and controlled mailbox. The bootstrap command prints the new organization ID and queues its first administrator invitation. Use that ID to add any number of branches and teams. These operator commands cover initial setup ahead of the organization-management screens.
+
+~~~sh
+docker compose exec --user www-data api php artisan workforce:bootstrap "Your organization" "Asia/Kolkata" "Administrator name" "admin@your-domain.example"
+docker compose exec --user www-data api php artisan workforce:add-team "organization-id-from-bootstrap" "Branch name" "Team name"
+~~~
+
+Open the invitation from the SMTP inbox, set a password, and sign in. Administrators enroll an authenticator and receive one-use recovery codes. After enrollment, open **Employee management** to invite staff, change team or role, configure a callable endpoint, inspect dated memberships, or deactivate a member. The server supplies the permitted roles, branches, and teams for the current administrator.
+
+If a pending invitation expires, use **Resend invitation** or the operator command for an initial administrator. A replacement link invalidates the prior one.
+
+~~~sh
+docker compose exec --user www-data api php artisan workforce:resend "admin@your-domain.example"
+~~~
+
+## Configuration and data integrity
+
+| Concern | Configuration or invariant |
+| --- | --- |
+| Mail delivery | Configure MAIL_HOST, MAIL_PORT, MAIL_SCHEME, MAIL_USERNAME, MAIL_PASSWORD, and MAIL_FROM_ADDRESS for the approved relay. The local stack delivers over SMTP to a dedicated inbox on port 8025. A real queue worker sends invitations and reset messages after the database transaction commits. Queued account links are encrypted. |
+| Session and authentication | Configure APP_URL, the matching Sanctum domain, SESSION_LIFETIME, IDENTITY_ATTEMPTS_PER_MINUTE, and IDENTITY_CHALLENGE_MINUTES for the deployment. HTTPS staging sets a Secure, HttpOnly session cookie. Password reset, membership scope changes and deactivation invalidate the affected account’s earlier sessions at the API. |
+| Account links | Set IDENTITY_INVITATION_MINUTES, IDENTITY_RESET_MINUTES, IDENTITY_RESET_THROTTLE_SECONDS, and IDENTITY_MIN_PASSWORD_LENGTH through environment configuration. Invitation digests and password reset tokens are stored separately from the links sent to users. |
+| Employee roles and extensions | Branch Admins manage Team Leaders and Employees within their own branch. Super Admins manage those roles and Branch Admins across their organization. Set WORKFORCE_EXTENSION_START and WORKFORCE_EXTENSION_END for new allocations. Extension reservations and dated memberships persist across deactivation. Existing extensions are backfilled by the migration. |
+| Cross-phase handoff | The workload events and private-channel delivery protections in T1-05 can use the stable employee ID, persisted membership history, and versioned account sessions. |
+
+## Verify a deployed build
+
+Start a clean stack with fixture sign-in disabled. The Playwright journey creates an organization and two branches through the operator commands, then uses the real browser and API to activate accounts, enroll administrators, exercise recovery and CSRF, onboard and move employees, and test offboarding. It reads the messages actually delivered over SMTP and uses a fresh organization and new records for every run.
+
+~~~sh
+pnpm --dir web exec playwright install chromium
+pnpm --dir web test:e2e tier1.spec.ts
+~~~
+
+Set PLAYWRIGHT_BASE_URL and TIER1_MAIL_URL if these differ from the local gateway and test inbox. For a local TLS certificate, set PLAYWRIGHT_ALLOW_SELF_SIGNED=true in the browser test process only. For acceptance against an external relay, use the configured staging domain and controlled mailboxes, and repeat the activation and password reset journeys using the delivered messages.
+
+The CI workflow builds the deployment images, applies migrations to MySQL, and starts Redis, the worker, and SMTP before running this journey. It runs the legacy Phase 0 regression separately after the workforce check.

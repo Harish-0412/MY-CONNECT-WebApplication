@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
-  title: MY CONNECT Phase 0 API
-  version: 0.1.0
+  title: MY CONNECT Workspace API
+  version: 0.2.0
   description: >
     Same-origin browser API. Organization, branch, team and own-work scopes derive
     from the authenticated employee. Clients cannot select scope via headers or
@@ -106,13 +106,274 @@ paths:
   /api/v1/session:
     delete:
       operationId: closeSession
-      summary: Sign out and invalidate the browser session
+      summary: Clear the browser session and any pending sign-in challenge
+      security: []
       parameters:
         - $ref: '#/components/parameters/CsrfHeader'
       responses:
         '204': { description: Session invalidated }
-        '401': { $ref: '#/components/responses/Error' }
         '419': { $ref: '#/components/responses/Error' }
+  /api/v1/identity/login:
+    post:
+      operationId: signIn
+      security: []
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        '200': { $ref: '#/components/responses/IdentityState' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/identity/mfa/challenge:
+    post:
+      operationId: completeMfaChallenge
+      security: []
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, recovery]
+              properties:
+                code: { type: string }
+                recovery: { type: boolean }
+      responses:
+        '200': { $ref: '#/components/responses/IdentityState' }
+        '401': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/identity/mfa/enrollment:
+    post:
+      operationId: beginMfaEnrollment
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      responses:
+        '200':
+          description: Setup information for the current pending administrator enrollment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [secret, qr_code]
+                    properties:
+                      secret: { type: string }
+                      qr_code: { type: string }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/identity/mfa/confirmation:
+    post:
+      operationId: confirmMfaEnrollment
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        '200':
+          description: One-time display of administrator recovery codes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [recovery_codes]
+                    properties:
+                      recovery_codes: { type: array, items: { type: string } }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/identity/accept-invitation:
+    post:
+      operationId: acceptInvitation
+      security: []
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordLinkInput' }
+      responses:
+        '204': { description: Account activated }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/identity/forgot-password:
+    post:
+      operationId: requestPasswordReset
+      security: []
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '202': { description: Request accepted, with a uniform response for eligible and unknown accounts }
+  /api/v1/identity/reset-password:
+    post:
+      operationId: resetPassword
+      security: []
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/PasswordLinkInput'
+                - type: object
+                  required: [email]
+                  properties:
+                    email: { type: string, format: email }
+      responses:
+        '204': { description: Password reset and previous sessions invalidated }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/workforce/options:
+    get:
+      operationId: workforceOptions
+      responses:
+        '200':
+          description: Roles, branches and teams available to the signed-in administrator
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/WorkforceOptions' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/workforce/employees:
+    get:
+      operationId: listEmployees
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Bounded list of manageable employees
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ManagedEmployee' } }
+                  meta:
+                    type: object
+                    required: [page, per_page, total]
+                    properties:
+                      page: { type: integer }
+                      per_page: { type: integer }
+                      total: { type: integer }
+    post:
+      operationId: inviteEmployee
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/EmployeeChanges'
+                - type: object
+                  required: [email]
+                  properties:
+                    email: { type: string, format: email }
+      responses:
+        '201':
+          description: Employee created and invitation queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [id]
+                    properties:
+                      id: { type: string }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/workforce/employees/{employee}:
+    parameters: [{ $ref: '#/components/parameters/EmployeeId' }]
+    get:
+      operationId: employeeDetails
+      responses:
+        '200':
+          description: Scoped employee, endpoint and membership history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - $ref: '#/components/schemas/ManagedEmployee'
+                      - type: object
+                        required: [email, endpoint, memberships]
+                        properties:
+                          email: { type: string, format: email }
+                          endpoint: { type: [string, 'null'] }
+                          memberships:
+                            type: array
+                            items: { $ref: '#/components/schemas/EmployeeMembership' }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: updateEmployee
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/EmployeeChanges'
+                - $ref: '#/components/schemas/Revision'
+      responses:
+        '204': { description: Employee updated }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/workforce/employees/{employee}/deactivate:
+    parameters: [{ $ref: '#/components/parameters/EmployeeId' }]
+    post:
+      operationId: deactivateEmployee
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Revision' }
+      responses:
+        '204': { description: Employee deactivated and extension retired }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/workforce/employees/{employee}/resend:
+    parameters: [{ $ref: '#/components/parameters/EmployeeId' }]
+    post:
+      operationId: resendEmployeeInvitation
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      responses:
+        '202': { description: A replacement invitation was queued }
+        '409': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     sessionCookie:
@@ -121,6 +382,11 @@ components:
       name: my_connect_session
       description: HttpOnly and SameSite=Lax. Secure on staging.
   parameters:
+    EmployeeId:
+      name: employee
+      in: path
+      required: true
+      schema: { type: string }
     CsrfHeader:
       name: X-XSRF-TOKEN
       in: header
@@ -128,6 +394,19 @@ components:
       required: true
       schema: { type: string }
   responses:
+    IdentityState:
+      description: Next step in the current browser session
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: object
+                required: [state]
+                properties:
+                  state: { type: string, enum: [authenticated, mfa_challenge, mfa_enrollment] }
     Error:
       description: Stable API error
       content:
@@ -138,14 +417,80 @@ components:
             properties:
               error: { $ref: '#/components/schemas/ApiError' }
   schemas:
+    PasswordLinkInput:
+      type: object
+      required: [token, password, password_confirmation]
+      properties:
+        token: { type: string }
+        password: { type: string, format: password }
+        password_confirmation: { type: string, format: password }
+    Revision:
+      type: object
+      required: [revision]
+      properties:
+        revision: { type: integer, minimum: 1 }
+    EmployeeChanges:
+      type: object
+      required: [name, role, branch_id]
+      properties:
+        name: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        branch_id: { type: string }
+        team_id: { type: [string, 'null'] }
+        endpoint: { type: [string, 'null'] }
+    ManagedEmployee:
+      type: object
+      required: [id, name, role, branch_id, team_id, extension, revision, status]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        branch_id: { type: string }
+        team_id: { type: [string, 'null'] }
+        extension: { type: [string, 'null'] }
+        revision: { type: integer }
+        status: { type: string, enum: [invited, active, offboarded] }
+    EmployeeMembership:
+      type: object
+      required: [branch_id, team_id, role, started_at, ended_at]
+      properties:
+        branch_id: { type: [string, 'null'] }
+        team_id: { type: [string, 'null'] }
+        role: { $ref: '#/components/schemas/Role' }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: [string, 'null'], format: date-time }
+    WorkforceOptions:
+      type: object
+      required: [roles, team_required_roles, branches, teams]
+      properties:
+        roles: { type: array, items: { $ref: '#/components/schemas/Role' } }
+        team_required_roles: { type: array, items: { $ref: '#/components/schemas/Role' } }
+        branches:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string }
+              name: { type: string }
+        teams:
+          type: array
+          items:
+            type: object
+            required: [id, name, branch_id]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              branch_id: { type: string }
     Role:
       type: string
       enum: [super_admin, branch_admin, team_leader, employee]
     EmployeeSession:
       type: object
-      required: [employee_id, name, role, scope, permissions]
+      required: [employee_id, name, role, scope, permissions, mfa_enrollment_required]
       properties:
         employee_id: { type: string }
+        mfa_enrollment_required: { type: boolean }
         name: { type: string }
         role: { $ref: '#/components/schemas/Role' }
         scope:
@@ -160,7 +505,7 @@ components:
             team_name: { type: [string, 'null'] }
         permissions:
           type: array
-          items: { type: string, enum: [workspace.read, directory.read] }
+          items: { type: string, enum: [workspace.read, directory.read, workforce.manage] }
     DirectoryPage:
       type: object
       required: [data, meta]
@@ -193,7 +538,7 @@ components:
       properties:
         code:
           type: string
-          enum: [BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, METHOD_NOT_ALLOWED, CONFLICT, CSRF_TOKEN_MISMATCH, VALIDATION_FAILED, RATE_LIMITED, INTERNAL_ERROR]
+          enum: [BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, METHOD_NOT_ALLOWED, CONFLICT, CSRF_TOKEN_MISMATCH, VALIDATION_FAILED, RATE_LIMITED, SERVICE_UNAVAILABLE, INTERNAL_ERROR]
         message: { type: string }
         fields:
           type: object

@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -18,10 +19,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
         $middleware->trustProxies(
             at: '*',
-            headers: Request::HEADER_X_FORWARDED_PROTO,
+            headers: Request::HEADER_X_FORWARDED_PROTO | Request::HEADER_X_FORWARDED_FOR,
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->render(function (UniqueConstraintViolationException $exception, Request $request): ?JsonResponse {
+            return $request->is('api/v1/workforce/*') ? response()->json([], 409) : null;
+        });
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api', 'api/*') || $request->expectsJson(),
         );
@@ -42,6 +46,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 419 => ['CSRF_TOKEN_MISMATCH', 'Refresh your session and try again.'],
                 422 => ['VALIDATION_FAILED', 'Check the submitted values.'],
                 429 => ['RATE_LIMITED', 'Wait briefly and try again.'],
+                503 => ['SERVICE_UNAVAILABLE', 'The service is temporarily unavailable.'],
                 default => ['INTERNAL_ERROR', 'The service could not complete the request.'],
             };
             $error = ['code' => $code, 'message' => $message];
@@ -49,6 +54,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 $error['fields'] = $response->getData(true)['errors'];
             }
             $response->setData(['error' => $error]);
+            $response->headers->set('Cache-Control', 'no-store');
 
             return $response;
         });

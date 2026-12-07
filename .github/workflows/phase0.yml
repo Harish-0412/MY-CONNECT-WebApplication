@@ -44,7 +44,7 @@ jobs:
           docker compose config --quiet
           docker compose build api web
           docker compose up -d --no-build
-          curl --fail --silent --show-error --retry 12 --retry-connrefused http://localhost:8080/up
+          curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 2 --max-time 5 --output /dev/null http://127.0.0.1:8080/up
       - name: Verify infrastructure
         run: |
           for attempt in {1..6}; do
@@ -61,7 +61,7 @@ jobs:
           docker compose exec -T --user www-data api php artisan db:seed --force
           docker compose exec -T --user www-data api php artisan phase0:fake-proof
           PHASE0_DEMO_SESSIONS=true docker compose up -d --no-build api web gateway
-          curl --fail --silent --show-error --retry 12 --retry-connrefused http://localhost:8080/up
+          curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 2 --max-time 5 --output /dev/null http://127.0.0.1:8080/demo
           pnpm --dir web test:e2e workspace.spec.ts
       - name: Validate staging configuration and package images
         env:

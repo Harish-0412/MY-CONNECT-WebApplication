@@ -1,0 +1,12 @@
+{$CADDY_SITE} {
+	encode zstd gzip
+
+	@api path /api /api/* /sanctum/csrf-cookie /up
+	handle @api {
+		reverse_proxy {$CADDY_API:api:80}
+	}
+
+	handle {
+		reverse_proxy {$CADDY_WEB:web:3000}
+	}
+}

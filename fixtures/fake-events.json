@@ -1,0 +1,9 @@
+[
+  {"event_id": "fake-001", "call_id": "fake-101", "request_id": "proof-101", "type": "initiated", "occurred_at": "2026-01-12T09:00:00Z"},
+  {"event_id": "fake-002", "call_id": "fake-101", "request_id": "proof-101", "type": "ringing", "occurred_at": "2026-01-12T09:00:01Z"},
+  {"event_id": "fake-003", "call_id": "fake-101", "request_id": "proof-101", "type": "answered", "occurred_at": "2026-01-12T09:00:05Z"},
+  {"event_id": "fake-004", "call_id": "fake-101", "request_id": "proof-101", "type": "transferred", "occurred_at": "2026-01-12T09:00:30Z"},
+  {"event_id": "fake-005", "call_id": "fake-101", "request_id": "proof-101", "type": "terminal", "occurred_at": "2026-01-12T09:01:05Z", "duration_seconds": 60},
+  {"event_id": "fake-006", "call_id": "fake-101", "request_id": "proof-101", "type": "recording_ready", "occurred_at": "2026-01-12T09:01:10Z"},
+  {"event_id": "fake-007", "call_id": "fake-102", "request_id": "proof-102", "type": "missed", "occurred_at": "2026-01-12T09:02:00Z"}
+]

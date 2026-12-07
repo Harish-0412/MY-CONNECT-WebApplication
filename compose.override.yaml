@@ -1,0 +1,50 @@
+x-local-environment: &local-environment
+  APP_ENV: local
+  APP_URL: "http://localhost:${MY_CONNECT_LOCAL_PORT:-8080}"
+  SANCTUM_STATEFUL_DOMAINS: "localhost:${MY_CONNECT_LOCAL_PORT:-8080},127.0.0.1:${MY_CONNECT_LOCAL_PORT:-8080}"
+  SESSION_SECURE_COOKIE: "false"
+  PHASE0_DEMO_SESSIONS: "true"
+  AWS_ENDPOINT: http://objects:8333
+  AWS_USE_PATH_STYLE_ENDPOINT: "true"
+
+services:
+  migrate:
+    environment: *local-environment
+    command: ["php", "artisan", "migrate", "--seed", "--force", "--isolated"]
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    environment: *local-environment
+
+  worker:
+    environment: *local-environment
+
+  scheduler:
+    environment: *local-environment
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+
+  objects:
+    image: chrislusf/seaweedfs:4.56
+    restart: unless-stopped
+    command: ["mini", "-dir=/data", "-admin.allowInsecureBind=false", "-webdav.allowInsecureBind=false"]
+    environment:
+      AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID:?Configure AWS_ACCESS_KEY_ID}"
+      AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:?Configure AWS_SECRET_ACCESS_KEY}"
+      S3_BUCKET: "${AWS_BUCKET:?Configure AWS_BUCKET}"
+    volumes:
+      - s3-data:/data
+
+  gateway:
+    environment:
+      CADDY_SITE: ":80"
+    ports:
+      - "127.0.0.1:${MY_CONNECT_LOCAL_PORT:-8080}:80"
+
+volumes:
+  s3-data:

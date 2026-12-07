@@ -1,0 +1,215 @@
+openapi: 3.1.0
+info:
+  title: MY CONNECT Phase 0 API
+  version: 0.1.0
+  description: >
+    Same-origin browser API. Organization, branch, team and own-work scopes derive
+    from the authenticated employee. Clients cannot select scope via headers or
+    query parameters. Resource identifiers are opaque. Timestamps, where present,
+    use RFC 3339 in UTC. The normalized fake events are fixture data only.
+servers:
+  - url: /
+security:
+  - sessionCookie: []
+paths:
+  /up:
+    get:
+      operationId: health
+      summary: Check whether Laravel can boot
+      security: []
+      responses:
+        '200': { description: Healthy }
+  /sanctum/csrf-cookie:
+    get:
+      operationId: issueCsrfCookie
+      summary: Initialize the session and XSRF-TOKEN cookie
+      security: []
+      responses:
+        '204': { description: Cookies issued }
+  /api/v1/capabilities:
+    get:
+      operationId: capabilities
+      summary: Discover local fixture session availability
+      security: []
+      responses:
+        '200':
+          description: Enabled capabilities
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [demo_sessions]
+                    properties:
+                      demo_sessions: { type: boolean }
+  /api/v1/demo/session:
+    post:
+      operationId: openDemoSession
+      summary: Sign in as an active synthetic employee in local development
+      description: Available only in local and testing when enabled.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [employee_id]
+              properties:
+                employee_id: { type: string, maxLength: 48 }
+      responses:
+        '204': { description: Session established and rotated }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '419': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/v1/me:
+    get:
+      operationId: currentEmployee
+      summary: Read the active employee, scope and permissions
+      responses:
+        '200':
+          description: Active employee
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/EmployeeSession' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/workspace:
+    get:
+      operationId: listDirectory
+      summary: List members in the current employee's workspace
+      description: Organized by employee name and then ID. An Employee sees their own row.
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000000, default: 1 }
+      responses:
+        '200':
+          description: Scoped workspace directory
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DirectoryPage' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/session:
+    delete:
+      operationId: closeSession
+      summary: Sign out and invalidate the browser session
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204': { description: Session invalidated }
+        '401': { $ref: '#/components/responses/Error' }
+        '419': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: my_connect_session
+      description: HttpOnly and SameSite=Lax. Secure on staging.
+  parameters:
+    CsrfHeader:
+      name: X-XSRF-TOKEN
+      in: header
+      description: URL-decoded value of the separate XSRF-TOKEN cookie.
+      required: true
+      schema: { type: string }
+  responses:
+    Error:
+      description: Stable API error
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { $ref: '#/components/schemas/ApiError' }
+  schemas:
+    Role:
+      type: string
+      enum: [super_admin, branch_admin, team_leader, employee]
+    EmployeeSession:
+      type: object
+      required: [employee_id, name, role, scope, permissions]
+      properties:
+        employee_id: { type: string }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        scope:
+          type: object
+          required: [organization_id, organization_name, branch_id, branch_name, team_id, team_name]
+          properties:
+            organization_id: { type: string }
+            organization_name: { type: string }
+            branch_id: { type: [string, 'null'] }
+            branch_name: { type: [string, 'null'] }
+            team_id: { type: [string, 'null'] }
+            team_name: { type: [string, 'null'] }
+        permissions:
+          type: array
+          items: { type: string, enum: [workspace.read, directory.read] }
+    DirectoryPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          maxItems: 25
+          items: { $ref: '#/components/schemas/DirectoryMember' }
+        meta:
+          type: object
+          required: [page, per_page, total]
+          properties:
+            page: { type: integer, minimum: 1 }
+            per_page: { type: integer, const: 25 }
+            total: { type: integer, minimum: 0 }
+    DirectoryMember:
+      type: object
+      required: [employee_id, name, role, branch, team, extension, active]
+      properties:
+        employee_id: { type: string }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        branch: { type: [string, 'null'] }
+        team: { type: [string, 'null'] }
+        extension: { type: [string, 'null'] }
+        active: { type: boolean }
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, METHOD_NOT_ALLOWED, CONFLICT, CSRF_TOKEN_MISMATCH, VALIDATION_FAILED, RATE_LIMITED, INTERNAL_ERROR]
+        message: { type: string }
+        fields:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+    FakeCallEvent:
+      description: Synthetic event for replay during feasibility work.
+      type: object
+      required: [event_id, call_id, request_id, type, occurred_at]
+      properties:
+        event_id: { type: string }
+        call_id: { type: string }
+        request_id: { type: string }
+        type:
+          type: string
+          enum: [initiated, ringing, answered, terminal, missed, transferred, recording_ready]
+        occurred_at: { type: string, format: date-time }
+        duration_seconds: { type: integer, minimum: 0 }

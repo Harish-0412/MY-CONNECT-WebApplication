@@ -1,0 +1,128 @@
+name: my-connect
+
+x-api: &api
+  image: "my-connect/api:${MY_CONNECT_IMAGE_TAG:-phase0}"
+  environment:
+    APP_NAME: "MY CONNECT"
+    APP_KEY: "${APP_KEY:?Configure APP_KEY}"
+    APP_DEBUG: "false"
+    LOG_CHANNEL: stderr
+    DB_CONNECTION: mysql
+    DB_HOST: mysql
+    DB_DATABASE: my_connect
+    DB_USERNAME: my_connect
+    DB_PASSWORD: "${DB_PASSWORD:?Configure DB_PASSWORD}"
+    REDIS_CLIENT: predis
+    REDIS_HOST: redis
+    REDIS_PASSWORD: "${REDIS_PASSWORD:?Configure REDIS_PASSWORD}"
+    CACHE_STORE: redis
+    QUEUE_CONNECTION: redis
+    SESSION_DRIVER: redis
+    SESSION_COOKIE: my_connect_session
+    SESSION_SAME_SITE: lax
+    SESSION_HTTP_ONLY: "true"
+    FILESYSTEM_DISK: s3
+    AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID:?Configure AWS_ACCESS_KEY_ID}"
+    AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:?Configure AWS_SECRET_ACCESS_KEY}"
+    AWS_BUCKET: "${AWS_BUCKET:?Configure AWS_BUCKET}"
+    AWS_DEFAULT_REGION: "${AWS_DEFAULT_REGION:-us-east-1}"
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?Configure MYSQL_ROOT_PASSWORD}"
+      MYSQL_DATABASE: my_connect
+      MYSQL_USER: my_connect
+      MYSQL_PASSWORD: "${DB_PASSWORD:?Configure DB_PASSWORD}"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --protocol=tcp -h 127.0.0.1 -u \"$$MYSQL_USER\" -D \"$$MYSQL_DATABASE\" -e 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  redis:
+    image: redis:8.6-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?Configure REDIS_PASSWORD}"
+    command: ["/bin/sh", "-ec", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *api
+    user: www-data
+    command: ["php", "artisan", "migrate", "--force", "--isolated"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  api:
+    <<: *api
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1/up') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  worker:
+    <<: *api
+    user: www-data
+    command: ["php", "artisan", "queue:work", "--sleep=1", "--tries=3", "--timeout=60", "--max-time=3600"]
+    restart: unless-stopped
+    stop_grace_period: 70s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  scheduler:
+    <<: *api
+    user: www-data
+    command: ["php", "artisan", "schedule:work"]
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    image: "my-connect/web:${MY_CONNECT_IMAGE_TAG:-phase0}"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>{process.exitCode=r.ok?0:1}).catch(()=>{process.exitCode=1})"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  gateway:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+
+volumes:
+  mysql-data:
+  redis-data:
+  caddy-data:
+  caddy-config:

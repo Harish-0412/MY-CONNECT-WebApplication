@@ -1,0 +1,38 @@
+{
+  "organization": {"id": "my-connect", "name": "MY CONNECT", "timezone": "Asia/Kolkata"},
+  "branches": [
+    {"id": "bengaluru", "name": "Bengaluru"},
+    {"id": "pune", "name": "Pune"}
+  ],
+  "teams": [
+    {"id": "blr-intake", "branch_id": "bengaluru", "name": "Intake"},
+    {"id": "blr-follow-up", "branch_id": "bengaluru", "name": "Follow-up"},
+    {"id": "pun-intake", "branch_id": "pune", "name": "Intake"},
+    {"id": "pun-follow-up", "branch_id": "pune", "name": "Follow-up"}
+  ],
+  "employees": [
+    {"id": "anika", "name": "Anika Rao", "role": "super_admin", "branch_id": null, "team_id": null, "extension": null, "active": true},
+    {"id": "dev", "name": "Dev Mehta", "role": "super_admin", "branch_id": null, "team_id": null, "extension": null, "active": true},
+    {"id": "mira", "name": "Mira Iyer", "role": "branch_admin", "branch_id": "bengaluru", "team_id": null, "extension": null, "active": true},
+    {"id": "kabir", "name": "Kabir Shah", "role": "branch_admin", "branch_id": "pune", "team_id": null, "extension": null, "active": true},
+    {"id": "arjun", "name": "Arjun Nair", "role": "team_leader", "branch_id": "bengaluru", "team_id": "blr-intake", "extension": null, "active": true},
+    {"id": "isha", "name": "Isha Kulkarni", "role": "team_leader", "branch_id": "pune", "team_id": "pun-intake", "extension": null, "active": true},
+    {"id": "neha", "name": "Neha Menon", "role": "employee", "branch_id": "bengaluru", "team_id": "blr-intake", "extension": "4101", "active": true},
+    {"id": "rohan", "name": "Rohan Das", "role": "employee", "branch_id": "bengaluru", "team_id": "blr-follow-up", "extension": "4102", "active": true},
+    {"id": "sana", "name": "Sana Patil", "role": "employee", "branch_id": "pune", "team_id": "pun-intake", "extension": "4201", "active": true},
+    {"id": "vihaan", "name": "Vihaan Joshi", "role": "employee", "branch_id": "pune", "team_id": "pun-follow-up", "extension": "4202", "active": true},
+    {"id": "tara", "name": "Tara Sen", "role": "employee", "branch_id": "bengaluru", "team_id": "blr-intake", "extension": "4103", "active": false}
+  ],
+  "customers": [
+    {"id": "blr-shared-phone", "branch_id": "bengaluru", "assigned_employee_id": "neha", "phone": "+12025550101"},
+    {"id": "pun-shared-phone", "branch_id": "pune", "assigned_employee_id": "sana", "phone": "+12025550101"},
+    {"id": "blr-offboarded", "branch_id": "bengaluru", "assigned_employee_id": "tara", "phone": "+12025550102"}
+  ],
+  "routing_cases": [
+    {"id": "ambiguous", "phone": "+12025550101", "expected": {"route": "branch_selection", "branch_ids": ["bengaluru", "pune"]}},
+    {"id": "known-branch", "phone": "+12025550101", "selected_branch_id": "pune", "expected": {"route": "employee", "employee_id": "sana", "extension": "4201"}},
+    {"id": "unknown", "phone": "+12025550103", "expected": {"route": "general_intake"}},
+    {"id": "offboarded", "phone": "+12025550102", "expected": {"route": "branch_queue", "branch_id": "bengaluru"}},
+    {"id": "outage", "phone": "+12025550103", "app_available": false, "expected": {"route": "provider_voicemail"}}
+  ]
+}

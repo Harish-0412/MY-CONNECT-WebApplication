@@ -9,6 +9,8 @@ use stdClass;
 
 final class WorkforceEvents
 {
+    public function __construct(private WorkforceAccess $access) {}
+
     public const OFFBOARDED = 'employee.offboarded';
 
     public const SCOPE_CHANGED = 'employee.scope_changed';
@@ -39,27 +41,6 @@ final class WorkforceEvents
 
     public function visibleTo(stdClass $employee): Builder
     {
-        $query = DB::table('workforce_events')->where('organization_id', $employee->organization_id);
-
-        return match ($employee->role) {
-            'super_admin' => $query,
-            'branch_admin' => $this->inMembership($query, $employee->branch_id, null),
-            'team_leader' => $this->inMembership($query, $employee->branch_id, $employee->team_id),
-            'employee' => $query->where('employee_id', $employee->id),
-        };
-    }
-
-    private function inMembership(Builder $query, string $branch, ?string $team): Builder
-    {
-        return $query->where(function (Builder $scope) use ($branch, $team): void {
-            foreach (['previous', 'next'] as $side) {
-                $scope->orWhere(function (Builder $membership) use ($side, $branch, $team): void {
-                    $membership->where($side.'_branch_id', $branch);
-                    if ($team !== null) {
-                        $membership->where($side.'_team_id', $team);
-                    }
-                });
-            }
-        });
+        return $this->access->workforceEvents($employee);
     }
 }

@@ -21,11 +21,8 @@ final class EmployeeController
     public function options(Request $request): JsonResponse
     {
         $actor = $this->manager($request);
-        $branches = DB::table('branches')->where('organization_id', $actor->organization_id)
-            ->when($actor->branch_id, fn ($query, $branch) => $query->where('id', $branch))
-            ->orderBy('name')->get(['id', 'name']);
-        $teams = DB::table('teams')->whereIn('branch_id', $branches->pluck('id'))
-            ->orderBy('name')->get(['id', 'branch_id', 'name']);
+        $branches = $this->access->branches($actor)->orderBy('name')->get(['id', 'name']);
+        $teams = $this->access->teams($actor)->orderBy('name')->get(['id', 'branch_id', 'name']);
 
         $roles = $this->access->manageableRoles($actor);
 
@@ -115,10 +112,7 @@ final class EmployeeController
 
     private function manager(Request $request): stdClass
     {
-        $actor = $request->attributes->get('workforce.employee');
-        abort_unless($this->access->manageableRoles($actor) !== [], 403);
-
-        return $actor;
+        return $this->access->authorize($request->attributes->get('workforce.employee'), 'workforce.manage');
     }
 
     private function input(Request $request, bool $invite = false): array

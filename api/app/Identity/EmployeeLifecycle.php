@@ -171,9 +171,8 @@ final class EmployeeLifecycle
     private function validateScope(stdClass $actor, array $input): array
     {
         abort_unless(in_array($input['role'], $this->access->manageableRoles($actor), true), 403);
-        $branch = DB::table('branches')->where('organization_id', $actor->organization_id)
-            ->where('id', $input['branch_id'])->first();
-        if (! $branch || ($actor->branch_id !== null && $actor->branch_id !== $branch->id)) {
+        $branch = $this->access->branches($actor)->where('id', $input['branch_id'])->first();
+        if (! $branch) {
             throw ValidationException::withMessages(['branch_id' => 'Choose a branch in your management scope.']);
         }
 

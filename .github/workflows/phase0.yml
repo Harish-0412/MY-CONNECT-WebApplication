@@ -39,6 +39,9 @@ jobs:
           docker run --rm my-connect-api-ci composer lint
           docker run --rm my-connect-api-ci composer test
       - name: Build and start the clean local stack
+        env:
+          # The three browser journeys share one client IP on the disposable CI stack.
+          IDENTITY_ATTEMPTS_PER_MINUTE: "30"
         run: |
           node scripts/init-local.mjs
           docker compose config --quiet

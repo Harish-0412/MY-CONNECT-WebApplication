@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MY CONNECT Workspace API
-  version: 0.3.0
+  version: 0.4.0
   description: >
     Same-origin browser API. Organization, branch, team and own-work scopes derive
     from the authenticated employee. Clients cannot select scope via headers or
@@ -396,6 +396,113 @@ paths:
               schema: { type: string }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+  /api/v1/workspace/{employee}:
+    parameters: [{ $ref: '#/components/parameters/EmployeeId' }]
+    get:
+      operationId: directoryMember
+      summary: Read a visible directory member
+      responses:
+        '200':
+          description: Read a visible directory member
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/DirectoryMember' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/organization:
+    get:
+      operationId: organizationStructure
+      summary: Read the visible organization hierarchy
+      responses:
+        '200':
+          description: Read the visible organization hierarchy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/OrganizationStructure' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: updateOrganization
+      summary: Update organization settings
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrganizationSettings' }
+      responses:
+        '204': { description: Update organization settings }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/organization/{kind}:
+    parameters: [{ $ref: '#/components/parameters/StructureKind' }]
+    post:
+      operationId: createStructureItem
+      summary: Create a hierarchy item
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StructureCreate' }
+      responses:
+        '201':
+          description: Create a hierarchy item
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CreatedId' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/organization/{kind}/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/StructureKind' }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: structureItem
+      summary: Read a visible hierarchy item
+      responses:
+        '200':
+          description: Read a visible hierarchy item
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/StructureItem' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: updateStructureItem
+      summary: Update a hierarchy item
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StructureUpdate' }
+      responses:
+        '204': { description: Update a hierarchy item }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteStructureItem
+      summary: Remove an unused hierarchy item
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Deactivation' }
+      responses:
+        '204': { description: Remove an unused hierarchy item }
+        default: { $ref: '#/components/responses/Error' }
   /api/v1/governance/administrators:
     get:
       operationId: listSuperAdministrators
@@ -500,6 +607,11 @@ components:
       name: my_connect_session
       description: HttpOnly and SameSite=Lax. Secure on staging.
   parameters:
+    StructureKind:
+      name: kind
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/StructureKind' }
     Page:
       name: page
       in: query
@@ -539,6 +651,65 @@ components:
             properties:
               error: { $ref: '#/components/schemas/ApiError' }
   schemas:
+    StructureKind:
+      type: string
+      enum: [branches, departments, teams]
+    CreatedId:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+    StructureItem:
+      type: object
+      required: [id, name, revision]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        revision: { type: integer }
+        branch_id: { type: string }
+        department_id: { type: [string, 'null'] }
+    OrganizationStructure:
+      type: object
+      required: [organization, branches, departments, teams]
+      properties:
+        organization:
+          allOf:
+            - { $ref: '#/components/schemas/StructureItem' }
+            - type: object
+              required: [timezone]
+              properties:
+                timezone: { type: string }
+        branches: { type: array, items: { $ref: '#/components/schemas/StructureItem' } }
+        departments: { type: array, items: { $ref: '#/components/schemas/StructureItem' } }
+        teams: { type: array, items: { $ref: '#/components/schemas/StructureItem' } }
+    StructureWrite:
+      type: object
+      required: [name, reason]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 150 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    OrganizationSettings:
+      allOf:
+        - { $ref: '#/components/schemas/StructureWrite' }
+        - { $ref: '#/components/schemas/Revision' }
+        - type: object
+          required: [timezone]
+          properties:
+            timezone: { type: string, description: IANA time zone }
+    StructureCreate:
+      allOf:
+        - { $ref: '#/components/schemas/StructureWrite' }
+        - type: object
+          properties:
+            branch_id: { type: string, description: Required for departments and teams }
+            department_id: { type: [string, 'null'], description: Optional for teams }
+    StructureUpdate:
+      allOf:
+        - { $ref: '#/components/schemas/StructureWrite' }
+        - { $ref: '#/components/schemas/Revision' }
+        - type: object
+          properties:
+            department_id: { type: [string, 'null'], description: Teams only. Omit to retain the current department. }
     Pagination:
       type: object
       required: [page, per_page, total]
@@ -566,7 +737,7 @@ components:
         status: { type: string, enum: [invited, mfa_pending, ready, deactivated] }
     PrivilegedAuditEntry:
       type: object
-      required: [id, actor_employee_id, actor_role, action, target_employee_id, reason, occurred_at, scope]
+      required: [id, actor_employee_id, actor_role, action, target_employee_id, target_type, target_id, reason, occurred_at, scope]
       properties:
         id: { type: string }
         actor_employee_id: { type: [string, 'null'] }
@@ -575,7 +746,9 @@ components:
             - $ref: '#/components/schemas/Role'
             - type: 'null'
         action: { type: string }
-        target_employee_id: { type: string }
+        target_employee_id: { type: [string, 'null'] }
+        target_type: { type: string, enum: [employee, organization, branches, departments, teams] }
+        target_id: { type: string }
         reason: { type: string }
         occurred_at: { type: string, format: date-time }
         scope:
@@ -674,7 +847,7 @@ components:
             team_name: { type: [string, 'null'] }
         permissions:
           type: array
-          items: { type: string, enum: [workspace.read, directory.read, workforce.manage, governance.manage, governance.audit.read] }
+          items: { type: string, enum: [workspace.read, directory.read, structure.read, organization.manage, branches.manage, teams.manage, workforce.manage, governance.manage, governance.audit.read] }
     DirectoryPage:
       type: object
       required: [data, meta]
@@ -707,7 +880,7 @@ components:
       properties:
         code:
           type: string
-          enum: [BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, METHOD_NOT_ALLOWED, CONFLICT, LAST_ACTIVE_SUPER_ADMIN, CSRF_TOKEN_MISMATCH, VALIDATION_FAILED, RATE_LIMITED, SERVICE_UNAVAILABLE, INTERNAL_ERROR]
+          enum: [BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, METHOD_NOT_ALLOWED, CONFLICT, STRUCTURE_IN_USE, LAST_ACTIVE_SUPER_ADMIN, CSRF_TOKEN_MISMATCH, VALIDATION_FAILED, RATE_LIMITED, SERVICE_UNAVAILABLE, INTERNAL_ERROR]
         message: { type: string }
         fields:
           type: object

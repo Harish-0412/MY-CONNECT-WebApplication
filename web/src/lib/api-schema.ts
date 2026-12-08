@@ -347,6 +347,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspace/{employee}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        /** Read a visible directory member */
+        get: operations["directoryMember"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the visible organization hierarchy */
+        get: operations["organizationStructure"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update organization settings */
+        patch: operations["updateOrganization"];
+        trace?: never;
+    };
+    "/api/v1/organization/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["parameters"]["StructureKind"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a hierarchy item */
+        post: operations["createStructureItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["parameters"]["StructureKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Read a visible hierarchy item */
+        get: operations["structureItem"];
+        put?: never;
+        post?: never;
+        /** Remove an unused hierarchy item */
+        delete: operations["deleteStructureItem"];
+        options?: never;
+        head?: never;
+        /** Update a hierarchy item */
+        patch: operations["updateStructureItem"];
+        trace?: never;
+    };
     "/api/v1/governance/administrators": {
         parameters: {
             query?: never;
@@ -419,6 +497,44 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        StructureKind: "branches" | "departments" | "teams";
+        CreatedId: {
+            id: string;
+        };
+        StructureItem: {
+            id: string;
+            name: string;
+            revision: number;
+            branch_id?: string;
+            department_id?: string | null;
+        };
+        OrganizationStructure: {
+            organization: components["schemas"]["StructureItem"] & {
+                timezone: string;
+            };
+            branches: components["schemas"]["StructureItem"][];
+            departments: components["schemas"]["StructureItem"][];
+            teams: components["schemas"]["StructureItem"][];
+        };
+        StructureWrite: {
+            name: string;
+            reason: string;
+        };
+        OrganizationSettings: components["schemas"]["StructureWrite"] & components["schemas"]["Revision"] & {
+            /** @description IANA time zone */
+            timezone: string;
+        };
+        StructureCreate: components["schemas"]["StructureWrite"] & {
+            /** @description Required for departments and teams */
+            branch_id?: string;
+            /** @description Optional for teams */
+            department_id?: string | null;
+        };
+        StructureUpdate: components["schemas"]["StructureWrite"] & components["schemas"]["Revision"] & {
+            /** @description Teams only. Omit to retain the current department. */
+            department_id?: string | null;
+        };
         Pagination: {
             page: number;
             per_page: number;
@@ -442,7 +558,10 @@ export interface components {
             actor_employee_id: string | null;
             actor_role: components["schemas"]["Role"] | null;
             action: string;
-            target_employee_id: string;
+            target_employee_id: string | null;
+            /** @enum {string} */
+            target_type: "employee" | "organization" | "branches" | "departments" | "teams";
+            target_id: string;
             reason: string;
             /** Format: date-time */
             occurred_at: string;
@@ -519,7 +638,7 @@ export interface components {
                 team_id: string | null;
                 team_name: string | null;
             };
-            permissions: ("workspace.read" | "directory.read" | "workforce.manage" | "governance.manage" | "governance.audit.read")[];
+            permissions: ("workspace.read" | "directory.read" | "structure.read" | "organization.manage" | "branches.manage" | "teams.manage" | "workforce.manage" | "governance.manage" | "governance.audit.read")[];
         };
         DirectoryPage: {
             data: components["schemas"]["DirectoryMember"][];
@@ -541,7 +660,7 @@ export interface components {
         };
         ApiError: {
             /** @enum {string} */
-            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "LAST_ACTIVE_SUPER_ADMIN" | "CSRF_TOKEN_MISMATCH" | "VALIDATION_FAILED" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR";
+            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "STRUCTURE_IN_USE" | "LAST_ACTIVE_SUPER_ADMIN" | "CSRF_TOKEN_MISMATCH" | "VALIDATION_FAILED" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR";
             message: string;
             fields?: {
                 [key: string]: string[];
@@ -587,6 +706,7 @@ export interface components {
         };
     };
     parameters: {
+        StructureKind: components["schemas"]["StructureKind"];
         Page: number;
         EmployeeId: string;
         /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
@@ -1176,6 +1296,196 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    directoryMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read a visible directory member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DirectoryMember"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    organizationStructure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the visible organization hierarchy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrganizationStructure"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateOrganization: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationSettings"];
+            };
+        };
+        responses: {
+            /** @description Update organization settings */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createStructureItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                kind: components["parameters"]["StructureKind"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StructureCreate"];
+            };
+        };
+        responses: {
+            /** @description Create a hierarchy item */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatedId"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    structureItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["parameters"]["StructureKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read a visible hierarchy item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StructureItem"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteStructureItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                kind: components["parameters"]["StructureKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Deactivation"];
+            };
+        };
+        responses: {
+            /** @description Remove an unused hierarchy item */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateStructureItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                kind: components["parameters"]["StructureKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StructureUpdate"];
+            };
+        };
+        responses: {
+            /** @description Update a hierarchy item */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
         };
     };
     listSuperAdministrators: {

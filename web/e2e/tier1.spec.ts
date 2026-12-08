@@ -80,6 +80,52 @@ async function send(request: APIRequestContext, base: string, url: string, data:
   });
 }
 
+test("T1-02 and T1-03 manage a new organization through its role workspace", async ({ page }) => {
+  test.setTimeout(100_000);
+  const run = randomUUID().slice(0, 8);
+  const email = "structure-" + run + "@workspace.test";
+  const password = "Structure-" + randomUUID();
+  artisan("workforce:bootstrap", "Structure " + run, "UTC", "Administrator " + run, email);
+  await submitPassword(page, await mailLink(email, "activate"), password, "Activate account");
+  await expect(page.getByRole("status")).toHaveText(/account is activated/);
+  await login(page, email, password);
+  await enroll(page);
+  await page.getByRole("link", { name: "Organization structure" }).click();
+  await page.getByRole("button", { name: "Edit organization" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Service center");
+  await page.getByLabel("Business time zone").fill("Asia/Kolkata");
+  await page.getByLabel("Reason").fill("Set local business hours");
+  await page.getByRole("button", { name: "Save organization" }).click();
+  await expect(page.getByText("Business time zone · Asia/Kolkata")).toBeVisible();
+  for (const [kind, name] of [["branch", "North"], ["department", "Care"], ["team", "Support"]]) {
+    await page.getByRole("button", { name: "Add " + kind, exact: true }).click();
+    await page.getByLabel("Name", { exact: true }).fill(name);
+    if (kind === "team") await page.getByRole("combobox", { name: "Department", exact: true }).selectOption({ label: "Care" });
+    await page.getByLabel("Reason").fill("Open customer service desk");
+    await page.getByRole("button", { name: "Save " + kind }).click();
+    await expect(page.getByRole("button", { name: "Edit " + name })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Remove Care" }).click();
+  await page.getByLabel("Reason").fill("Close department");
+  await page.getByRole("button", { name: "Confirm removal" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("linked records");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("link", { name: "Employee management" }).click();
+  await page.getByRole("button", { name: "Invite employee" }).click();
+  await page.getByLabel("Role", { exact: true }).selectOption("employee");
+  await page.getByLabel("Branch", { exact: true }).selectOption({ label: "North" });
+  await page.getByLabel("Team", { exact: true }).selectOption({ label: "Support" });
+  await page.getByRole("link", { name: "Organization structure" }).click();
+  for (const name of ["Support", "Care", "North"]) {
+    await page.getByRole("button", { name: "Remove " + name }).click();
+    await page.getByLabel("Reason").fill("Close unused desk");
+    await page.getByRole("button", { name: "Confirm removal" }).click();
+    await expect(page.getByRole("button", { name: "Remove " + name })).toHaveCount(0);
+  }
+  await page.getByRole("link", { name: "Privileged audit" }).click();
+  await expect(page.getByText("branches.deleted")).toBeVisible();
+});
+
 test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecycle", async ({ browser, baseURL }) => {
   test.setTimeout(150_000);
   const run = randomUUID().slice(0, 8);
@@ -150,6 +196,12 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
     await login(managerPage, manager, password);
     await enroll(managerPage);
     await expect(managerPage.getByRole("heading", { name: "Branch workspace" })).toBeVisible();
+    await managerPage.getByRole("link", { name: "Organization structure" }).click();
+    await expect(managerPage.getByRole("button", { name: "Add department" })).toBeVisible();
+    await expect(managerPage.getByRole("button", { name: "Add branch" })).toHaveCount(0);
+    await expect(managerPage.getByText(west, { exact: true })).toHaveCount(0);
+    await expect(managerPage.getByRole("link", { name: "Administrators", exact: true })).toHaveCount(0);
+    await managerPage.getByRole("link", { name: "Employee management" }).click();
 
     const forbidden = await send(managerContext.request, baseURL!, "/api/v1/workforce/employees", {
       name: "Other branch " + run, email: replacement, role: "employee", branch_id: other.branch_id, team_id: other.team_id,
@@ -171,6 +223,7 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
     await expect(employeePage.getByRole("status")).toHaveText(/account is activated/);
     await login(employeePage, worker, password);
     await expect(employeePage.getByRole("heading", { name: "My workspace" })).toBeVisible();
+    await expect(employeePage.getByRole("link", { name: "Organization structure" })).toHaveCount(0);
 
     const listing = await managerContext.request.get("/api/v1/workforce/employees", { headers: { Referer: managerPage.url(), Accept: "application/json" } });
     const employee = (await listing.json()).data.find((row: { name: string }) => row.name === employeeName);
@@ -180,15 +233,28 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
 
     await managerPage.getByRole("button", { name: employeeName }).click();
     await expect(managerPage.getByLabel("Call endpoint")).toHaveValue("+12025550154");
+    // A simultaneous name edit leaves the current editor on its original revision.
+    const currentName = employeeName + " updated";
+    const changedName = await send(adminContext.request, baseURL!, "/api/v1/workforce/employees/" + employee.id, {
+      revision: employee.revision, name: currentName, role: "employee", branch_id: setup.branch_id,
+      team_id: setup.team_id, endpoint: "+12025550154",
+    }, "PATCH");
+    expect(changedName.status()).toBe(204);
+    await managerPage.getByRole("button", { name: "Save changes" }).click();
+    await expect(managerPage.getByRole("main").getByRole("alert")).toContainText("Review the current record");
+    await expect(managerPage.getByLabel("Full name")).toHaveValue(currentName);
     await managerPage.getByLabel("Team", { exact: true }).selectOption(move.team_id);
     await managerPage.getByLabel("Role", { exact: true }).selectOption("team_leader");
-  await managerPage.getByLabel("Reason for access or endpoint change").fill("Assigned as follow-up team lead");
+    await managerPage.getByLabel("Reason for access or endpoint change").fill("Assigned as follow-up team lead");
     await managerPage.getByRole("button", { name: "Save changes" }).click();
     await expect(managerPage.getByRole("status")).toHaveText("Employee updated.");
     await expect(managerPage.getByRole("heading", { name: "Membership history" })).toBeVisible();
     expect((await employeeContext.request.get("/api/v1/me", { headers: { Referer: employeePage.url() } })).status()).toBe(401);
     await login(employeePage, worker, password);
     await expect(employeePage.getByRole("heading", { name: "Team workspace" })).toBeVisible();
+    await employeePage.getByRole("link", { name: "Organization structure" }).click();
+    await expect(employeePage.getByRole("region", { name: "teams", exact: true })).toContainText(nextTeam);
+    await expect(employeePage.getByRole("button", { name: "Add team" })).toHaveCount(0);
     await expect(employeePage.getByText(nextTeam, { exact: false }).first()).toBeVisible();
     const stale = await send(managerContext.request, baseURL!, "/api/v1/workforce/employees/" + employee.id, {
       name: employeeName, role: "employee", branch_id: setup.branch_id, team_id: setup.team_id, revision: employee.revision,
@@ -196,7 +262,7 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
     expect(stale.status()).toBe(409);
 
     await managerPage.getByRole("button", { name: "Deactivate employee" }).click();
-  await managerPage.getByLabel("Deactivation reason").fill("Temporary assignment completed");
+    await managerPage.getByLabel("Deactivation reason").fill("Temporary assignment completed");
     await managerPage.getByRole("button", { name: "Confirm deactivation" }).click();
     await expect(managerPage.getByRole("status")).toHaveText("Employee deactivated.");
     expect((await employeeContext.request.get("/api/v1/me", { headers: { Referer: employeePage.url() } })).status()).toBe(401);
@@ -303,12 +369,21 @@ test("T1-05 and T1-06 revoke open streams and preserve an MFA-ready Super Admin 
       name: "Backup " + run, email: backupEmail,
     });
     expect(rejectedWithoutReason.status()).toBe(422);
-    const invite = await send(primary.request, base, governance + "administrators", {
-      name: "Backup " + run, email: backupEmail, reason: "Provide an independent administrator recovery path",
-    });
+    await primaryPage.getByRole("link", { name: "Administrators", exact: true }).click();
+    await primaryPage.getByRole("button", { name: "Invite administrator" }).click();
+    await primaryPage.getByLabel("Administrator name").fill("Backup " + run);
+    await primaryPage.getByLabel("Administrator email").fill(backupEmail);
+    await primaryPage.getByLabel("Reason", { exact: true }).fill("Provide an independent administrator recovery path");
+    const submitted = primaryPage.waitForResponse((response) => response.url().endsWith(governance + "administrators") && response.request().method() === "POST");
+    await primaryPage.getByRole("button", { name: "Send administrator invitation" }).click();
+    const invite = await submitted;
     expect(invite.status()).toBe(201);
     const secondId = (await invite.json()).data.id;
     expect(secondId).not.toBe(first.id);
+    await primaryPage.getByRole("row", { name: "Primary " + run }).getByRole("button", { name: "Deactivate" }).click();
+    await primaryPage.getByLabel("Reason", { exact: true }).fill("Retirement requested");
+    await primaryPage.getByRole("button", { name: "Confirm deactivation" }).click();
+    await expect(primaryPage.getByRole("main").getByRole("alert")).toContainText("Keep at least one active Super Admin");
     const cannotDeactivate = await send(primary.request, base, governance + "administrators/" + first.id + "/deactivate", {
       revision: first.revision, reason: "Verify the last administrator remains available",
     });
@@ -330,6 +405,10 @@ test("T1-05 and T1-06 revoke open streams and preserve an MFA-ready Super Admin 
     await expectFrame(backupPage, "ready");
     const both = await primary.request.get(governance + "administrators", { headers: requestHeaders });
     expect((await both.json()).data.map((admin: { status: string }) => admin.status)).toEqual(["ready", "ready"]);
+    await primaryPage.getByRole("button", { name: "Refresh enrollment states" }).click();
+    await expect(primaryPage.getByRole("row", { name: "Backup " + run })).toContainText("MFA ready");
+    await primaryPage.getByRole("link", { name: "Privileged audit" }).click();
+    await expect(primaryPage.getByText("Provide an independent administrator recovery path")).toBeVisible();
 
     const inviteWorker = await send(primary.request, base, workforce + "employees", {
       name: "Worker " + run, email: workerEmail, role: "employee", branch_id: original.branch_id, team_id: original.team_id,

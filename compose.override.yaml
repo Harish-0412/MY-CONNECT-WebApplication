@@ -20,6 +20,9 @@ services:
   worker:
     environment: *local-environment
 
+  realtime:
+    environment: *local-environment
+
   scheduler:
     environment: *local-environment
 

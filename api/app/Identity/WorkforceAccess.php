@@ -28,6 +28,20 @@ final class WorkforceAccess
         return $employee;
     }
 
+    // Mutations that change access or write workforce events serialize per organization.
+    public function lockActor(User $user): stdClass
+    {
+        $organization = DB::table('employees')->where('user_id', $user->id)->value('organization_id');
+        abort_unless($organization && DB::table('organizations')->where('id', $organization)->lockForUpdate()->first(), 403);
+        $employee = DB::table('employees')->where('user_id', $user->id)
+            ->where('organization_id', $organization)->lockForUpdate()->first();
+        $version = User::whereKey($user->id)->lockForUpdate()->value('session_version');
+        abort_unless($version !== null && (int) $version === $user->session_version, 401);
+        abort_unless($employee?->active && $this->validScope($employee), 403);
+
+        return $employee;
+    }
+
     public function validScope(stdClass $employee): bool
     {
         return match ($employee->role) {

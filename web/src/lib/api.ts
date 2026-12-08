@@ -121,8 +121,8 @@ export const api = {
   updateEmployee(id: string, payload: Body<"updateEmployee">) {
     return mutate<void>(employeePath(id), payload, "PATCH");
   },
-  deactivateEmployee(id: string, revision: number) {
-    return mutate<void>(employeePath(id) + "/deactivate", { revision });
+  deactivateEmployee(id: string, revision: number, reason: string) {
+    return mutate<void>(employeePath(id) + "/deactivate", { revision, reason });
   },
   resendInvitation(id: string) {
     return mutate<void>(employeePath(id) + "/resend");

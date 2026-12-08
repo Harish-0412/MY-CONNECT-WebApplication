@@ -97,8 +97,10 @@ final class EmployeeController
     public function deactivate(Request $request, string $employee): Response
     {
         $this->manager($request);
-        $input = $request->validate(['revision' => ['required', 'integer', 'min:1']]);
-        $this->employees->deactivate($request->user(), $employee, $input['revision']);
+        $input = $request->validate([
+            'revision' => ['required', 'integer', 'min:1'], 'reason' => ['required', 'string', 'max:500'],
+        ]);
+        $this->employees->deactivate($request->user(), $employee, $input['revision'], $input['reason']);
 
         return response()->noContent();
     }
@@ -127,7 +129,9 @@ final class EmployeeController
             'branch_id' => ['required', 'string', 'max:48'],
             'team_id' => ['nullable', 'string', 'max:48'],
             'endpoint' => ['nullable', 'string', 'max:150', 'regex:/\A(?:\+[1-9][0-9]{6,14}|sip:[A-Za-z0-9._+%-]+@[A-Za-z0-9.-]+(?::[0-9]{1,5})?)\z/'],
-            ...($invite ? ['email' => ['required', 'email', 'max:254']] : ['revision' => ['required', 'integer', 'min:1']]),
+            ...($invite ? ['email' => ['required', 'email', 'max:254']] : [
+                'revision' => ['required', 'integer', 'min:1'], 'reason' => ['nullable', 'string', 'max:500'],
+            ]),
         ]);
     }
 

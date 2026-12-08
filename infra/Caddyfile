@@ -1,13 +1,19 @@
 {$CADDY_SITE} {
-	encode zstd gzip
 	header Referrer-Policy same-origin
+
+	@realtime path /api/v1/workforce/events
+	handle @realtime {
+		reverse_proxy {$CADDY_REALTIME:realtime:80}
+	}
 
 	@api path /api /api/* /sanctum/csrf-cookie /up
 	handle @api {
+		encode zstd gzip
 		reverse_proxy {$CADDY_API:api:80}
 	}
 
 	handle {
+		encode zstd gzip
 		reverse_proxy {$CADDY_WEB:web:3000}
 	}
 }

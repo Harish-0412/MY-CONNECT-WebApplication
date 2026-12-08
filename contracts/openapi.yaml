@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MY CONNECT Workspace API
-  version: 0.2.0
+  version: 0.3.0
   description: >
     Same-origin browser API. Organization, branch, team and own-work scopes derive
     from the authenticated employee. Clients cannot select scope via headers or
@@ -362,7 +362,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/Revision' }
+            schema: { $ref: '#/components/schemas/Deactivation' }
       responses:
         '204': { description: Employee deactivated and extension retired }
         '409': { $ref: '#/components/responses/Error' }
@@ -374,6 +374,124 @@ paths:
       responses:
         '202': { description: A replacement invitation was queued }
         '409': { $ref: '#/components/responses/Error' }
+  /api/v1/workforce/events:
+    get:
+      operationId: streamWorkforceEvents
+      summary: Subscribe to private workforce notifications
+      description: >
+        A same-origin server-sent event stream. The ready event starts the stream.
+        A workforce-change event contains only the event type, employee ID and UTC
+        event time visible in the subscriber's current scope. The access-revoked
+        event is terminal. Last-Event-ID resumes an opaque cursor for the same
+        employee and access version.
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          schema: { type: string }
+      responses:
+        '200':
+          description: Server-sent event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/governance/administrators:
+    get:
+      operationId: listSuperAdministrators
+      parameters: [{ $ref: '#/components/parameters/Page' }]
+      responses:
+        '200':
+          description: Super Admins in the current organization
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/SuperAdministrator' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: inviteSuperAdministrator
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/OperatorReason'
+                - type: object
+                  required: [name, email]
+                  properties:
+                    name: { type: string, maxLength: 150 }
+                    email: { type: string, format: email }
+      responses:
+        '201':
+          description: A separate administrator was invited to the current organization
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [id]
+                    properties:
+                      id: { type: string }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/governance/administrators/{employee}/resend:
+    parameters: [{ $ref: '#/components/parameters/EmployeeId' }]
+    post:
+      operationId: resendSuperAdministratorInvitation
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OperatorReason' }
+      responses:
+        '202': { description: Replacement invitation queued }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/governance/administrators/{employee}/deactivate:
+    parameters: [{ $ref: '#/components/parameters/EmployeeId' }]
+    post:
+      operationId: deactivateSuperAdministrator
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Deactivation' }
+      responses:
+        '204': { description: Super Admin deactivated and access revoked }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/governance/audit:
+    get:
+      operationId: listPrivilegedAudit
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - name: target_employee_id
+          in: query
+          schema: { type: string, maxLength: 48 }
+      responses:
+        '200':
+          description: Privileged audit records for Super Admins in the current organization
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/PrivilegedAuditEntry' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        '403': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     sessionCookie:
@@ -382,6 +500,10 @@ components:
       name: my_connect_session
       description: HttpOnly and SameSite=Lax. Secure on staging.
   parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 1000000 }
     EmployeeId:
       name: employee
       in: path
@@ -417,6 +539,52 @@ components:
             properties:
               error: { $ref: '#/components/schemas/ApiError' }
   schemas:
+    Pagination:
+      type: object
+      required: [page, per_page, total]
+      properties:
+        page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+    OperatorReason:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    Deactivation:
+      allOf:
+        - $ref: '#/components/schemas/Revision'
+        - $ref: '#/components/schemas/OperatorReason'
+    SuperAdministrator:
+      type: object
+      required: [id, name, email, revision, status]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        revision: { type: integer }
+        status: { type: string, enum: [invited, mfa_pending, ready, deactivated] }
+    PrivilegedAuditEntry:
+      type: object
+      required: [id, actor_employee_id, actor_role, action, target_employee_id, reason, occurred_at, scope]
+      properties:
+        id: { type: string }
+        actor_employee_id: { type: [string, 'null'] }
+        actor_role:
+          anyOf:
+            - $ref: '#/components/schemas/Role'
+            - type: 'null'
+        action: { type: string }
+        target_employee_id: { type: string }
+        reason: { type: string }
+        occurred_at: { type: string, format: date-time }
+        scope:
+          type: object
+          required: [organization_id, branch_id, team_id]
+          properties:
+            organization_id: { type: string }
+            branch_id: { type: [string, 'null'] }
+            team_id: { type: [string, 'null'] }
     PasswordLinkInput:
       type: object
       required: [token, password, password_confirmation]
@@ -438,6 +606,7 @@ components:
         branch_id: { type: string }
         team_id: { type: [string, 'null'] }
         endpoint: { type: [string, 'null'] }
+        reason: { type: string, minLength: 1, maxLength: 500, description: Required when changing access scope or the call endpoint }
     ManagedEmployee:
       type: object
       required: [id, name, role, branch_id, team_id, extension, revision, status]
@@ -505,7 +674,7 @@ components:
             team_name: { type: [string, 'null'] }
         permissions:
           type: array
-          items: { type: string, enum: [workspace.read, directory.read, workforce.manage] }
+          items: { type: string, enum: [workspace.read, directory.read, workforce.manage, governance.manage, governance.audit.read] }
     DirectoryPage:
       type: object
       required: [data, meta]
@@ -538,7 +707,7 @@ components:
       properties:
         code:
           type: string
-          enum: [BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, METHOD_NOT_ALLOWED, CONFLICT, CSRF_TOKEN_MISMATCH, VALIDATION_FAILED, RATE_LIMITED, SERVICE_UNAVAILABLE, INTERNAL_ERROR]
+          enum: [BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, METHOD_NOT_ALLOWED, CONFLICT, LAST_ACTIVE_SUPER_ADMIN, CSRF_TOKEN_MISMATCH, VALIDATION_FAILED, RATE_LIMITED, SERVICE_UNAVAILABLE, INTERNAL_ERROR]
         message: { type: string }
         fields:
           type: object

@@ -49,6 +49,28 @@ export default function LiveWorkspace() {
     return () => { mounted = false; };
   }, [restore]);
 
+  useEffect(() => {
+    if (mode !== "authenticated") return;
+    let open = true;
+    const stream = new EventSource("/api/v1/workforce/events");
+    stream.addEventListener("access-revoked", () => {
+      stream.close();
+      signedOut();
+    });
+    stream.addEventListener("workforce-change", () => {
+      void api.directory().then((fresh) => { if (open) setDirectory(fresh); }).catch((cause) => {
+        if (open && cause instanceof ApiError && cause.status === 401) signedOut();
+      });
+    });
+    stream.onerror = () => {
+      if (stream.readyState !== EventSource.CLOSED) return;
+      void api.me().catch((cause) => {
+        if (open && cause instanceof ApiError && cause.status === 401) signedOut();
+      });
+    };
+    return () => { open = false; stream.close(); };
+  }, [mode, signedOut]);
+
   async function signOut() {
     setPending(true);
     setError("");

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Identity\Authenticator;
 use App\Identity\BrowserIdentity;
 use App\Identity\InvitationService;
+use App\Identity\PrivilegedAudit;
 use App\Identity\WorkforceAccess;
 use App\Models\User;
 use App\Notifications\AccountLink;
@@ -115,7 +116,7 @@ final class IdentityController
         return response()->noContent(202);
     }
 
-    public function reset(Request $request): Response
+    public function reset(Request $request, PrivilegedAudit $audit): Response
     {
         $this->requireBrowser($request);
         $input = $request->validate([
@@ -123,14 +124,18 @@ final class IdentityController
             'password' => $this->passwordRules(), 'password_confirmation' => ['required', 'string'],
         ]);
         $input['email'] = Str::lower($input['email']);
-        DB::transaction(function () use ($input): void {
+        DB::transaction(function () use ($input, $audit): void {
             $user = User::where('email', $input['email'])->lockForUpdate()->first();
-            if ($user?->email_verified_at === null || ! $this->access->employee($user)?->active
-                || Password::reset($input, function (User $user, string $password): void {
+            $employee = $user ? $this->access->employee($user) : null;
+            if ($user?->email_verified_at === null || ! $employee?->active
+                || Password::reset($input, function (User $user, string $password) use ($employee, $audit): void {
                     $user->forceFill([
                         'password' => $password, 'remember_token' => Str::random(60),
                         'session_version' => $user->session_version + 1,
                     ])->save();
+                    if ($this->access->requiresMfa($employee)) {
+                        $audit->record($employee, $employee, 'administrator.password_reset', 'Password reset link accepted');
+                    }
                     DB::afterCommit(fn () => event(new PasswordReset($user)));
                 }) !== Password::PASSWORD_RESET) {
                 throw ValidationException::withMessages(['token' => 'This reset link is invalid, expired, or already used.']);

@@ -327,10 +327,131 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workforce/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Subscribe to private workforce notifications
+         * @description A same-origin server-sent event stream. The ready event starts the stream. A workforce-change event contains only the event type, employee ID and UTC event time visible in the subscriber's current scope. The access-revoked event is terminal. Last-Event-ID resumes an opaque cursor for the same employee and access version.
+         */
+        get: operations["streamWorkforceEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/governance/administrators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSuperAdministrators"];
+        put?: never;
+        post: operations["inviteSuperAdministrator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/governance/administrators/{employee}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resendSuperAdministratorInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/governance/administrators/{employee}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deactivateSuperAdministrator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/governance/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPrivilegedAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Pagination: {
+            page: number;
+            per_page: number;
+            total: number;
+        };
+        OperatorReason: {
+            reason: string;
+        };
+        Deactivation: components["schemas"]["Revision"] & components["schemas"]["OperatorReason"];
+        SuperAdministrator: {
+            id: string;
+            name: string;
+            /** Format: email */
+            email: string;
+            revision: number;
+            /** @enum {string} */
+            status: "invited" | "mfa_pending" | "ready" | "deactivated";
+        };
+        PrivilegedAuditEntry: {
+            id: string;
+            actor_employee_id: string | null;
+            actor_role: components["schemas"]["Role"] | null;
+            action: string;
+            target_employee_id: string;
+            reason: string;
+            /** Format: date-time */
+            occurred_at: string;
+            scope: {
+                organization_id: string;
+                branch_id: string | null;
+                team_id: string | null;
+            };
+        };
         PasswordLinkInput: {
             token: string;
             /** Format: password */
@@ -347,6 +468,8 @@ export interface components {
             branch_id: string;
             team_id?: string | null;
             endpoint?: string | null;
+            /** @description Required when changing access scope or the call endpoint */
+            reason?: string;
         };
         ManagedEmployee: {
             id: string;
@@ -396,7 +519,7 @@ export interface components {
                 team_id: string | null;
                 team_name: string | null;
             };
-            permissions: ("workspace.read" | "directory.read" | "workforce.manage")[];
+            permissions: ("workspace.read" | "directory.read" | "workforce.manage" | "governance.manage" | "governance.audit.read")[];
         };
         DirectoryPage: {
             data: components["schemas"]["DirectoryMember"][];
@@ -418,7 +541,7 @@ export interface components {
         };
         ApiError: {
             /** @enum {string} */
-            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "CSRF_TOKEN_MISMATCH" | "VALIDATION_FAILED" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR";
+            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "LAST_ACTIVE_SUPER_ADMIN" | "CSRF_TOKEN_MISMATCH" | "VALIDATION_FAILED" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR";
             message: string;
             fields?: {
                 [key: string]: string[];
@@ -464,6 +587,7 @@ export interface components {
         };
     };
     parameters: {
+        Page: number;
         EmployeeId: string;
         /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
         CsrfHeader: string;
@@ -992,7 +1116,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Revision"];
+                "application/json": components["schemas"]["Deactivation"];
             };
         };
         responses: {
@@ -1028,6 +1152,179 @@ export interface operations {
                 content?: never;
             };
             409: components["responses"]["Error"];
+        };
+    };
+    streamWorkforceEvents: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Last-Event-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-sent event stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listSuperAdministrators: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Super Admins in the current organization */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SuperAdministrator"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    inviteSuperAdministrator: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperatorReason"] & {
+                    name: string;
+                    /** Format: email */
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A separate administrator was invited to the current organization */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            id: string;
+                        };
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    resendSuperAdministratorInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperatorReason"];
+            };
+        };
+        responses: {
+            /** @description Replacement invitation queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deactivateSuperAdministrator: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Deactivation"];
+            };
+        };
+        responses: {
+            /** @description Super Admin deactivated and access revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listPrivilegedAudit: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                target_employee_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Privileged audit records for Super Admins in the current organization */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PrivilegedAuditEntry"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
         };
     };
 }

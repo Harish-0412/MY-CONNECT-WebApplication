@@ -14,6 +14,7 @@ export default function Workforce({ onSessionExpired }: { onSessionExpired: () =
   const [editing, setEditing] = useState<EmployeeDetails | "invite" | null>(null);
   const [pending, setPending] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [deactivationReason, setDeactivationReason] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -57,6 +58,7 @@ export default function Workforce({ onSessionExpired }: { onSessionExpired: () =
   function open(id: string) {
     void run(async () => {
       setConfirming(false);
+      setDeactivationReason("");
       setEditing(await api.employee(id));
     });
   }
@@ -100,17 +102,22 @@ export default function Workforce({ onSessionExpired }: { onSessionExpired: () =
                   ))}</ul>
                 </div>
               )}
+              {confirming && <FormField id="deactivation-reason" label="Deactivation reason">
+                <input id="deactivation-reason" maxLength={500} value={deactivationReason}
+                  onChange={(event) => setDeactivationReason(event.target.value)} />
+              </FormField>}
               <div className="form-actions">
                 {detail.status === "invited" && <button type="button" disabled={pending} onClick={() => void run(async () => {
                   await api.resendInvitation(detail.id);
                   setNotice("Replacement invitation queued for delivery.");
                 })}>Resend invitation</button>}
                 {detail.status !== "offboarded" && (
-                  <button type="button" disabled={pending} className="danger-button" onClick={() => {
+                  <button type="button" disabled={pending || (confirming && !deactivationReason.trim())} className="danger-button" onClick={() => {
                     if (!confirming) { setConfirming(true); return; }
                     void run(async () => {
-                      await api.deactivateEmployee(detail.id, detail.revision);
+                      await api.deactivateEmployee(detail.id, detail.revision, deactivationReason.trim());
                       setConfirming(false);
+                      setDeactivationReason("");
                       setEditing(await api.employee(detail.id));
                       setDirectory(await api.employees(directory?.meta.page));
                       setNotice("Employee deactivated.");
@@ -170,6 +177,7 @@ function EmployeeForm({ options, detail, disabled, save }: {
       name: String(values.get("name")), role, branch_id: branch,
       team_id: requiresTeam ? team || null : null,
       endpoint: String(values.get("endpoint")).trim() || null,
+      ...(detail ? { reason: String(values.get("reason")).trim() || undefined } : {}),
     }, String(values.get("email") ?? ""));
   }
 
@@ -200,6 +208,9 @@ function EmployeeForm({ options, detail, disabled, save }: {
           <input id="employee-endpoint" name="endpoint" defaultValue={detail?.endpoint ?? ""} aria-describedby="endpoint-format" />
           <small id="endpoint-format">Optional international phone number or SIP address.</small>
         </FormField>
+        {detail && <FormField id="employee-reason" label="Reason for access or endpoint change">
+          <input id="employee-reason" name="reason" maxLength={500} />
+        </FormField>}
         <div><button className="primary" type="submit">{detail ? "Save changes" : "Send invitation"}</button></div>
       </fieldset>
     </form>

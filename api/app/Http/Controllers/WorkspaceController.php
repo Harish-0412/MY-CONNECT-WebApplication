@@ -20,6 +20,10 @@ class WorkspaceController
         $permissions = $enrollment ? [] : ['workspace.read', 'directory.read'];
         if (! $enrollment && ! $this->identity->demo($request) && $this->access->manageableRoles($employee) !== []) {
             $permissions[] = 'workforce.manage';
+            if ($employee->role === 'super_admin') {
+                $permissions[] = 'governance.manage';
+                $permissions[] = 'governance.audit.read';
+            }
         }
 
         return response()->json(['data' => [

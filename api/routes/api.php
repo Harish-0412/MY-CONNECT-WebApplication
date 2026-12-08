@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\DemoSessionController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\GovernanceController;
 use App\Http\Controllers\IdentityController;
+use App\Http\Controllers\WorkforceStreamController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Middleware\RequireIdentitySession;
 use Illuminate\Support\Facades\Route;
@@ -26,6 +28,8 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/mfa/confirmation', [IdentityController::class, 'confirmEnrollment']);
         });
     });
+    Route::get('/workforce/events', WorkforceStreamController::class)
+        ->middleware(['auth:sanctum', RequireIdentitySession::class.':workforce', 'throttle:30,1']);
     Route::middleware(['auth:sanctum', 'cache.headers:no_store'])->group(function (): void {
         Route::get('/me', [WorkspaceController::class, 'me'])->middleware(RequireIdentitySession::class.':enrollment');
         Route::get('/workspace', [WorkspaceController::class, 'index'])->middleware(RequireIdentitySession::class);
@@ -37,6 +41,13 @@ Route::prefix('v1')->group(function (): void {
             Route::patch('/employees/{employee}', [EmployeeController::class, 'update']);
             Route::post('/employees/{employee}/deactivate', [EmployeeController::class, 'deactivate']);
             Route::post('/employees/{employee}/resend', [EmployeeController::class, 'resend'])->middleware('throttle:identity');
+        });
+        Route::prefix('governance')->middleware(RequireIdentitySession::class.':workforce')->group(function (): void {
+            Route::get('/administrators', [GovernanceController::class, 'administrators']);
+            Route::post('/administrators', [GovernanceController::class, 'invite'])->middleware('throttle:identity');
+            Route::post('/administrators/{employee}/resend', [GovernanceController::class, 'resend'])->middleware('throttle:identity');
+            Route::post('/administrators/{employee}/deactivate', [GovernanceController::class, 'deactivate']);
+            Route::get('/audit', [GovernanceController::class, 'audit']);
         });
     });
 });

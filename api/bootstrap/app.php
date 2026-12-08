@@ -1,5 +1,6 @@
 <?php
 
+use App\Identity\LastActiveSuperAdmin;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -49,6 +50,9 @@ return Application::configure(basePath: dirname(__DIR__))
                 503 => ['SERVICE_UNAVAILABLE', 'The service is temporarily unavailable.'],
                 default => ['INTERNAL_ERROR', 'The service could not complete the request.'],
             };
+            if ($exception instanceof LastActiveSuperAdmin) {
+                [$code, $message] = ['LAST_ACTIVE_SUPER_ADMIN', $exception->getMessage()];
+            }
             $error = ['code' => $code, 'message' => $message];
             if ($status === 422 && isset($response->getData(true)['errors'])) {
                 $error['fields'] = $response->getData(true)['errors'];

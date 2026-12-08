@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Identity\BrowserIdentity;
 use App\Identity\WorkforceAccess;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,14 +18,7 @@ class WorkspaceController
     {
         $employee = $request->attributes->get('workforce.employee');
         $enrollment = $request->attributes->get('identity.mfa_enrollment_required');
-        $permissions = $enrollment ? [] : ['workspace.read', 'directory.read'];
-        if (! $enrollment && ! $this->identity->demo($request) && $this->access->manageableRoles($employee) !== []) {
-            $permissions[] = 'workforce.manage';
-            if ($employee->role === 'super_admin') {
-                $permissions[] = 'governance.manage';
-                $permissions[] = 'governance.audit.read';
-            }
-        }
+        $permissions = $enrollment ? [] : $this->access->permissions($employee, $this->identity->demo($request));
 
         return response()->json(['data' => [
             'employee_id' => $employee->id,
@@ -45,30 +39,39 @@ class WorkspaceController
 
     public function index(Request $request): JsonResponse
     {
-        $employee = $request->attributes->get('workforce.employee');
         $input = $request->validate(['page' => ['sometimes', 'integer', 'min:1', 'max:1000000']]);
-
-        $staff = $this->access->directory(DB::table('employees')
-            ->join('users', 'users.id', '=', 'employees.user_id')
-            ->leftJoin('branches', 'branches.id', '=', 'employees.branch_id')
-            ->leftJoin('teams', 'teams.id', '=', 'employees.team_id'), $employee);
-
-        $page = $staff->orderBy('users.name')->orderBy('employees.id')->paginate(25, [
-            'employees.id as employee_id', 'users.name', 'employees.role', 'branches.name as branch',
-            'teams.name as team', 'employees.extension', 'employees.active',
-        ], page: $input['page'] ?? 1);
+        $page = $this->directory($request)->orderBy('users.name')->orderBy('employees.id')
+            ->paginate(25, page: $input['page'] ?? 1);
 
         return response()->json([
-            'data' => $page->getCollection()->map(fn (stdClass $member) => [
-                'employee_id' => $member->employee_id,
-                'name' => $member->name,
-                'role' => $member->role,
-                'branch' => $member->branch,
-                'team' => $member->team,
-                'extension' => $member->extension,
-                'active' => (bool) $member->active,
-            ])->all(),
+            'data' => $page->getCollection()->map($this->member(...))->all(),
             'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
         ]);
+    }
+
+    public function show(Request $request, string $employee): JsonResponse
+    {
+        $record = $this->directory($request)->where('employees.id', $employee)->firstOrFail();
+
+        return response()->json(['data' => $this->member($record)]);
+    }
+
+    private function directory(Request $request): Builder
+    {
+        $actor = $this->access->authorize($request->attributes->get('workforce.employee'), 'directory.read');
+
+        return $this->access->directory(DB::table('employees')
+            ->join('users', 'users.id', '=', 'employees.user_id')
+            ->leftJoin('branches', 'branches.id', '=', 'employees.branch_id')
+            ->leftJoin('teams', 'teams.id', '=', 'employees.team_id'), $actor)
+            ->select(['employees.id as employee_id', 'users.name', 'employees.role', 'branches.name as branch',
+                'teams.name as team', 'employees.extension', 'employees.active']);
+    }
+
+    private function member(stdClass $member): array
+    {
+        return ['employee_id' => $member->employee_id, 'name' => $member->name, 'role' => $member->role,
+            'branch' => $member->branch, 'team' => $member->team, 'extension' => $member->extension,
+            'active' => (bool) $member->active];
     }
 }

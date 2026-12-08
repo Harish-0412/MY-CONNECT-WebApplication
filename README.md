@@ -1,6 +1,6 @@
 # MY CONNECT
 
-The Laravel API and Next.js workspace support real account activation, password recovery, administrator MFA, and employee lifecycle management. See the [implementation plan](MY-CONNECT-IMPLEMENTATION-PLAN.md), the [identity and workforce runbook](docs/identity-workforce.md), the [Developer A Tier 1 handoff](docs/developer-a-tier1-handoff.md), and the [provider proof record](docs/provider-proof.md).
+The Laravel API and Next.js workspace support account activation and recovery, administrator MFA, organization structure, employee lifecycle management, live access revocation, and privileged audit. The [Tier 1 handoff](docs/developer-a-tier1-handoff.md) lists each role’s access, local verification, and the next assignments for Developers A and B. See also the [implementation plan](MY-CONNECT-IMPLEMENTATION-PLAN.md), [identity and workforce runbook](docs/identity-workforce.md), and [provider proof record](docs/provider-proof.md).
 
 ## Start locally
 

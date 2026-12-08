@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Identity\EmployeeLifecycle;
 use App\Identity\SuperAdminGovernance;
+use App\Identity\WorkforceAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -15,6 +16,8 @@ use stdClass;
 
 final class GovernanceController
 {
+    public function __construct(private WorkforceAccess $access) {}
+
     public function administrators(Request $request): JsonResponse
     {
         $actor = $this->actor($request);
@@ -41,7 +44,7 @@ final class GovernanceController
 
     public function audit(Request $request): JsonResponse
     {
-        $actor = $this->actor($request);
+        $actor = $this->access->authorize($request->attributes->get('workforce.employee'), 'governance.audit.read');
         $input = $request->validate([
             'page' => ['sometimes', 'integer', 'min:1', 'max:1000000'],
             'target_employee_id' => ['sometimes', 'string', 'max:48'],
@@ -53,6 +56,8 @@ final class GovernanceController
         return $this->paginated($result, fn (stdClass $entry): array => [
             'id' => $entry->entry_key, 'actor_employee_id' => $entry->actor_employee_id, 'actor_role' => $entry->actor_role,
             'action' => $entry->action, 'target_employee_id' => $entry->target_employee_id, 'reason' => $entry->reason,
+            'target_type' => $entry->structure_type ?? 'employee',
+            'target_id' => $entry->structure_id ?? $entry->target_employee_id,
             'occurred_at' => Carbon::parse($entry->occurred_at, 'UTC')->toISOString(),
             'scope' => ['organization_id' => $entry->organization_id, 'branch_id' => $entry->branch_id, 'team_id' => $entry->team_id],
         ]);
@@ -90,10 +95,7 @@ final class GovernanceController
 
     private function actor(Request $request): stdClass
     {
-        $actor = $request->attributes->get('workforce.employee');
-        abort_unless($actor->role === 'super_admin', 403);
-
-        return $actor;
+        return $this->access->authorize($request->attributes->get('workforce.employee'), 'governance.manage');
     }
 
     private function reasonRules(): array

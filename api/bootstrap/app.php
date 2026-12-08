@@ -1,6 +1,7 @@
 <?php
 
 use App\Identity\LastActiveSuperAdmin;
+use App\Identity\StructureInUse;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -52,6 +53,9 @@ return Application::configure(basePath: dirname(__DIR__))
             };
             if ($exception instanceof LastActiveSuperAdmin) {
                 [$code, $message] = ['LAST_ACTIVE_SUPER_ADMIN', $exception->getMessage()];
+            }
+            if ($exception instanceof StructureInUse) {
+                [$code, $message] = ['STRUCTURE_IN_USE', $exception->getMessage()];
             }
             $error = ['code' => $code, 'message' => $message];
             if ($status === 422 && isset($response->getData(true)['errors'])) {

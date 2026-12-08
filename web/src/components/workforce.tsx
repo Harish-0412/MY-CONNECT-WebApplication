@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { api, ApiError, type EmployeeDetails, type EmployeeChanges, type Role, type WorkforceOptions } from "../lib/api";
 import { roleLabels } from "../lib/workspace-labels";
 import FormField from "./form-field";
@@ -8,7 +8,7 @@ import { message } from "./identity-forms";
 
 const statusLabels = { invited: "Invited", active: "Active", offboarded: "Offboarded" };
 
-export default function Workforce({ onSessionExpired }: { onSessionExpired: () => void }) {
+export default function Workforce({ onSessionExpired, change }: { onSessionExpired: () => void; change: { employee_id: string } | null }) {
   const [options, setOptions] = useState<WorkforceOptions | null>(null);
   const [directory, setDirectory] = useState<Awaited<ReturnType<typeof api.employees>> | null>(null);
   const [editing, setEditing] = useState<EmployeeDetails | "invite" | null>(null);
@@ -30,12 +30,52 @@ export default function Workforce({ onSessionExpired }: { onSessionExpired: () =
     return () => { mounted = false; };
   }, [onSessionExpired]);
 
+  const currentPage = useEffectEvent(() => directory?.meta.page);
+  const changedDetail = useEffectEvent((id: string) => editing && editing !== "invite" && editing.id === id);
+  useEffect(() => {
+    if (!change) return;
+    let current = true;
+    async function refresh(id: string) {
+      try {
+        const list = await api.employees(currentPage());
+        if (!current) return;
+        setDirectory(list);
+        if (changedDetail(id)) {
+          const fresh = await api.employee(id);
+          if (current && changedDetail(id)) setEditing(fresh);
+        }
+      } catch (cause) {
+        if (!current) return;
+        if (cause instanceof ApiError && cause.status === 401) onSessionExpired();
+        else if (cause instanceof ApiError && [403, 404].includes(cause.status) && changedDetail(id)) {
+          setEditing(null); setError("This employee is unavailable in your workspace.");
+        } else setError(message(cause));
+      }
+    }
+    void refresh(change.employee_id);
+    return () => { current = false; };
+  }, [change, onSessionExpired]);
+
   async function run(action: () => Promise<void>) {
     setError("");
     setNotice("");
     setPending(true);
-    try { await action(); } catch (cause) {
+    try { await action(); } catch (failure) {
+      let cause = failure;
+      if (cause instanceof ApiError && cause.status === 409 && editing && editing !== "invite") {
+        try {
+          setEditing(await api.employee(editing.id));
+          setConfirming(false);
+          setDeactivationReason("");
+          setDirectory(await api.employees(directory?.meta.page));
+          setError("The employee changed. Review the current record before submitting again.");
+          return;
+        } catch (refreshFailure) { cause = refreshFailure; }
+      }
       if (cause instanceof ApiError && cause.status === 401) onSessionExpired();
+      else if (cause instanceof ApiError && [403, 404].includes(cause.status)) {
+        setEditing(null); setError("This employee or action is unavailable in your workspace.");
+      }
       else setError(message(cause));
     } finally { setPending(false); }
   }

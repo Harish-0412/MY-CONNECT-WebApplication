@@ -92,6 +92,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read workforce and enquiry totals in the current session's scope */
+        get: operations["workspaceDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspace": {
         parameters: {
             query?: never;
@@ -187,6 +204,55 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["confirmMfaEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open a new workspace as its first Super Admin */
+        post: operations["registerWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/firebase/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["openFirebaseSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/firebase/accept-invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptFirebaseInvitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -430,70 +496,6 @@ export interface paths {
         patch: operations["crmChangeAttribution"];
         trace?: never;
     };
-    "/api/v1/crm/imports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["crmUploadImport"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/crm/imports/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["crmImportPreview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/crm/imports/{id}/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["crmRefreshImport"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/crm/imports/{id}/commit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["crmCommitImport"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/crm/contacts": {
         parameters: {
             query?: never;
@@ -590,6 +592,299 @@ export interface paths {
         put?: never;
         /** Append a note to a visible lead */
         post: operations["crmNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List spreadsheet import batches in scope */
+        get: operations["crmImports"];
+        put?: never;
+        /** Preview a CSV or XLSX lead file for one branch */
+        post: operations["crmImportPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one import batch */
+        get: operations["crmImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/imports/{id}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the row results of a preview */
+        get: operations["crmImportRows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/imports/{id}/errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download rejected and review rows as inert CSV text */
+        get: operations["crmImportErrors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/imports/{id}/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create accepted rows once and return the original result on replay */
+        post: operations["crmImportCommit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/queues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read unassigned leads in scope */
+        get: operations["crmQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/assignment-owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active employees who can take work in a branch */
+        get: operations["crmAssignmentOwners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Assign selected leads to one employee or return them to the queue */
+        post: operations["crmAssign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/assignments/round-robin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Distribute selected leads to eligible employees in turn */
+        post: operations["crmAssignRoundRobin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/leads/{id}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the assignment history of a lead */
+        get: operations["crmLeadAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List privacy requests in scope */
+        get: operations["privacyRequests"];
+        put?: never;
+        /** Record a privacy request for review */
+        post: operations["privacyRequestCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one privacy request and its events */
+        get: operations["privacyRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Move a privacy request through its review states */
+        patch: operations["privacyRequestTransition"];
+        trace?: never;
+    };
+    "/api/v1/privacy/requests/{id}/fulfil": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fulfil an approved request and apply the suppression decision */
+        post: operations["privacyRequestFulfil"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/contacts/{contact}/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read contact preferences and the suppression state */
+        get: operations["contactPreferences"];
+        /** Record a preference for one channel and purpose */
+        put: operations["contactPreferenceSave"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read secret references, the last live run and recorded sign-offs */
+        get: operations["readinessReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/readiness/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the live readiness checks and keep the evidence */
+        post: operations["readinessRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/readiness/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a Super Admin routing or privacy decision */
+        post: operations["readinessApproval"];
         delete?: never;
         options?: never;
         head?: never;
@@ -794,71 +1089,10 @@ export interface components {
         CrmFieldSnapshot: components["schemas"]["CrmCatalogItem"] & {
             value: string | number | boolean;
         };
-        CrmImportBatch: {
-            id: string;
-            branch_id: string;
-            revision: number;
-            /** @enum {string} */
-            status: "queued" | "ready" | "failed" | "committed";
-            catalog_version: string | null;
-            error: string | null;
-            /** Format: date-time */
-            expires_at: string;
-            rows: components["schemas"]["CrmImportRow"][];
-            meta: components["schemas"]["Pagination"];
-            result: components["schemas"]["CrmImportResult"] | null;
-        };
-        CrmImportRow: {
-            number: number;
-            title: string | null;
-            /** @enum {string} */
-            status: "ready" | "invalid" | "duplicate" | "review" | "conflict";
-            errors: {
-                [key: string]: string[];
-            };
-            candidates: components["schemas"]["CrmImportContact"][];
-            earlier_rows: number[];
-        };
-        CrmImportContact: {
-            id: string;
-            name: string;
-        };
-        CrmImportedLead: {
-            id: string;
-            row: number;
-            contact_id: string;
-        };
-        CrmImportResult: {
-            created: number;
-            duplicates: number;
-            invalid: number;
-            skipped: number;
-            leads: components["schemas"]["CrmImportedLead"][];
-        };
-        CrmImportDecision: {
-            row: number;
-            /** @enum {string} */
-            action: "create" | "use_contact" | "reuse_row" | "skip";
-            contact_id?: string;
-            contact_row?: number;
-        };
-        CrmImportCommit: {
-            revision: number;
-            decisions?: components["schemas"]["CrmImportDecision"][];
-        };
-        CrmImportUpload: {
-            branch_id: string;
-            /** Format: uuid */
-            request_id: string;
-            /** Format: binary */
-            file: string;
-            /** @description JSON object mapping catalog or CRM fields to source column headers */
-            columns?: string;
-        };
         CrmLeadEvent: {
             id: string;
             /** @enum {string} */
-            kind: "lead.created" | "note.added" | "lead.attribution_changed";
+            kind: "lead.created" | "note.added" | "lead.attribution_changed" | "lead.imported" | "lead.assigned";
             attribution: components["schemas"]["CrmAttribution"] | null;
             actor_name: string;
             note: string | null;
@@ -881,6 +1115,9 @@ export interface components {
             branch: string;
             branch_id: string;
             catalog_revision: number;
+            version: number;
+            owner_id: string | null;
+            team_id: string | null;
             attribution: components["schemas"]["CrmAttribution"] | null;
             owner: string | null;
             timeline: components["schemas"]["CrmLeadEvent"][];
@@ -919,6 +1156,231 @@ export interface components {
         };
         CrmNoteResult: {
             saved: boolean;
+        };
+        CrmImportTotals: {
+            total: number;
+            accepted: number;
+            duplicate: number;
+            review: number;
+            rejected: number;
+        };
+        CrmImportResult: {
+            contacts: number;
+            leads: number;
+            total_rows: number;
+            skipped: number;
+        };
+        CrmImportBatch: {
+            id: string;
+            branch: string | null;
+            filename: string;
+            /** @enum {string} */
+            format: "csv" | "xlsx";
+            /** @enum {string} */
+            status: "preview" | "committed" | "expired";
+            totals: components["schemas"]["CrmImportTotals"];
+            result: components["schemas"]["CrmImportResult"] | null;
+            expires_at: string;
+            committed_at?: string | null;
+            created_at: string | null;
+            created_by_name?: string | null;
+        };
+        CrmImportRow: {
+            id: string;
+            row_number: number;
+            /** @enum {string} */
+            status: "accepted" | "duplicate" | "review" | "rejected";
+            errors: string[];
+            lead_id: string | null;
+            contact_id: string | null;
+        };
+        CrmQueueLead: {
+            id: string;
+            title: string;
+            created_at: string;
+            version: number;
+            contact_id: string;
+            contact_name: string;
+            branch_id: string;
+            branch: string;
+        };
+        CrmAssignmentOwner: {
+            id: string;
+            name: string;
+            team_id: string | null;
+        };
+        CrmAssignInput: {
+            /** Format: uuid */
+            request_id: string;
+            lead_ids: string[];
+            lead_versions?: {
+                [key: string]: number;
+            };
+            employee_id?: string | null;
+            note?: string;
+        };
+        CrmRoundRobinInput: components["schemas"]["CrmAssignInput"] & {
+            branch_id: string;
+            team_id?: string | null;
+        };
+        CrmAssignmentResult: {
+            replayed: boolean;
+            assigned: number;
+            leads?: string[];
+            distribution?: {
+                employee_id: string;
+                count: number;
+            }[];
+        };
+        CrmAssignmentEvent: {
+            id: string;
+            /** @enum {string} */
+            rule: "manual" | "bulk" | "round_robin" | "offboarding";
+            employee_id: string | null;
+            employee_name: string | null;
+            previous_employee_id: string | null;
+            note: string | null;
+            occurred_at: string;
+        };
+        /** @enum {string} */
+        PrivacyKind: "access" | "correction" | "erasure" | "opt_out" | "withdrawal";
+        PrivacyRequest: {
+            id: string;
+            reference: string;
+            kind: components["schemas"]["PrivacyKind"];
+            /** @enum {string} */
+            channel: "call" | "sms" | "email" | "whatsapp";
+            /** @enum {string} */
+            status: "received" | "verifying" | "approved" | "rejected" | "fulfilled";
+            subject_name: string | null;
+            contact_id: string | null;
+            sla_due_at: string;
+            created_at: string;
+            branch: string;
+        };
+        PrivacyEvent: {
+            id: string;
+            actor_name: string;
+            kind: string;
+            note: string | null;
+            occurred_at: string;
+        };
+        PrivacyRequestDetail: components["schemas"]["PrivacyRequest"] & {
+            branch_id: string;
+            revision: number;
+            details: string | null;
+            decision_reason: string | null;
+            updated_at: string;
+            fulfilled_at: string | null;
+            suppressed: boolean;
+            events: components["schemas"]["PrivacyEvent"][];
+        };
+        PrivacyRequestInput: {
+            branch_id: string;
+            kind: components["schemas"]["PrivacyKind"];
+            /** @enum {string} */
+            channel: "call" | "sms" | "email" | "whatsapp";
+            contact_id?: string;
+            subject_name?: string;
+            phone?: string;
+            country?: string;
+            details?: string;
+        };
+        PrivacyTransition: {
+            revision: number;
+            /** @enum {string} */
+            status: "verifying" | "approved" | "rejected";
+            reason?: string;
+        };
+        PrivacyFulfil: {
+            revision: number;
+            reason?: string;
+            retention_hold?: boolean;
+        };
+        ContactPreference: {
+            id: string;
+            /** @enum {string} */
+            channel: "call" | "sms" | "email" | "whatsapp";
+            /** @enum {string} */
+            purpose: "marketing" | "service" | "research";
+            /** @enum {string} */
+            state: "granted" | "withdrawn" | "opted_out";
+            source: string;
+            evidence: string | null;
+            effective_at: string;
+            expires_at: string | null;
+        };
+        ContactPreferences: {
+            contact_id: string;
+            name: string;
+            erased: boolean;
+            suppressed: boolean;
+            items: components["schemas"]["ContactPreference"][];
+        };
+        ContactPreferenceInput: {
+            /** @enum {string} */
+            channel: "call" | "sms" | "email" | "whatsapp";
+            /** @enum {string} */
+            purpose: "marketing" | "service" | "research";
+            /** @enum {string} */
+            state: "granted" | "withdrawn" | "opted_out";
+            source: string;
+            evidence?: string;
+            expires_at?: string;
+        };
+        ReadinessReport: {
+            environment: string;
+            expected_environment: string;
+            references: components["schemas"]["SecretReference"][];
+            latest_run?: components["schemas"]["ReadinessRun"] | null;
+            approvals: components["schemas"]["ReleaseApproval"][];
+        };
+        SecretReference: {
+            key: string;
+            label: string;
+            env: string[];
+            /** @enum {string} */
+            state: "present" | "partial" | "missing";
+            purpose: string;
+            docs: string;
+        };
+        ReadinessRun: {
+            id: string;
+            /** @enum {string} */
+            status: "running" | "ready" | "blocked";
+            environment: string;
+            started_at: string;
+            finished_at?: string | null;
+            checks: components["schemas"]["ReadinessCheck"][];
+        };
+        ReadinessCheck: {
+            key: string;
+            label: string;
+            /** @enum {string} */
+            status: "pass" | "fail" | "missing";
+            detail: string;
+            latency_ms?: number | null;
+            checked_at: string;
+        };
+        ReleaseApproval: {
+            id: string;
+            /** @enum {string} */
+            scope: "routing" | "privacy";
+            /** @enum {string} */
+            decision: "approved" | "rejected" | "withdrawn";
+            reference: string;
+            note?: string | null;
+            approver_employee_id: string;
+            approver_role: string;
+            decided_at: string;
+        };
+        ReleaseApprovalInput: {
+            /** @enum {string} */
+            scope: "routing" | "privacy";
+            /** @enum {string} */
+            decision: "approved" | "rejected" | "withdrawn";
+            reference: string;
+            note?: string;
         };
         /** @enum {string} */
         StructureKind: "branches" | "departments" | "teams";
@@ -1050,6 +1512,8 @@ export interface components {
         Role: "super_admin" | "branch_admin" | "team_leader" | "employee";
         EmployeeSession: {
             employee_id: string;
+            firebase_uid?: string | null;
+            firebase_session_expires_at?: number | null;
             mfa_enrollment_required: boolean;
             name: string;
             role: components["schemas"]["Role"];
@@ -1061,7 +1525,41 @@ export interface components {
                 team_id: string | null;
                 team_name: string | null;
             };
-            permissions: ("workspace.read" | "directory.read" | "structure.read" | "organization.manage" | "branches.manage" | "teams.manage" | "workforce.manage" | "governance.manage" | "governance.audit.read" | "crm.read" | "crm.intake")[];
+            permissions: ("workspace.read" | "directory.read" | "structure.read" | "organization.manage" | "branches.manage" | "teams.manage" | "workforce.manage" | "governance.manage" | "governance.audit.read" | "crm.read" | "crm.intake" | "crm.import" | "crm.assign" | "privacy.read" | "privacy.manage")[];
+        };
+        WorkspaceDashboard: {
+            timezone: string;
+            people: {
+                total: number;
+                active: number;
+                invited: number;
+                offboarded: number;
+                roles: {
+                    role: components["schemas"]["Role"];
+                    total: number;
+                }[];
+            };
+            structure: {
+                branches: number;
+                departments: number;
+                teams: number;
+            } | null;
+            enquiries: {
+                total: number;
+                contacts: number;
+                activity: {
+                    /** Format: date */
+                    date: string;
+                    count: number;
+                }[];
+                recent: {
+                    id: string;
+                    title: string;
+                    branch: string;
+                    /** Format: date-time */
+                    created_at: string;
+                }[];
+            };
         };
         DirectoryPage: {
             data: components["schemas"]["DirectoryMember"][];
@@ -1102,6 +1600,20 @@ export interface components {
         };
     };
     responses: {
+        /** @description Next step after Firebase identity verification */
+        FirebaseIdentityState: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    data: {
+                        /** @enum {string} */
+                        state: "authenticated" | "onboarding" | "firebase_mfa_enrollment" | "firebase_mfa_required" | "invitation_required" | "existing_account";
+                    };
+                };
+            };
+        };
         /** @description Next step in the current browser session */
         IdentityState: {
             headers: {
@@ -1195,6 +1707,7 @@ export interface operations {
                     "application/json": {
                         data: {
                             demo_sessions: boolean;
+                            workforce_stream: boolean;
                         };
                     };
                 };
@@ -1250,6 +1763,30 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["EmployeeSession"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    workspaceDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped totals and daily enquiry activity in the organization's time zone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WorkspaceDashboard"];
                     };
                 };
             };
@@ -1416,6 +1953,85 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    registerWorkspace: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    organization: string;
+                    /** @description IANA time zone */
+                    timezone: string;
+                    branch: string;
+                    id_token: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["FirebaseIdentityState"];
+            201: components["responses"]["FirebaseIdentityState"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    openFirebaseSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id_token: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["FirebaseIdentityState"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    acceptFirebaseInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id_token: string;
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["FirebaseIdentityState"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     acceptInvitation: {
         parameters: {
             query?: never;
@@ -1579,6 +2195,8 @@ export interface operations {
                     "application/json": {
                         data: {
                             id: string;
+                            /** @description Raw activation token, returned only when IDENTITY_EXPOSE_INVITATION_LINKS is on */
+                            invitation_token: string | null;
                         };
                     };
                 };
@@ -1692,7 +2310,13 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        data: {
+                            invitation_token: string | null;
+                        };
+                    };
+                };
             };
             409: components["responses"]["Error"];
         };
@@ -1891,127 +2515,6 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
-    crmUploadImport: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
-                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["CrmImportUpload"];
-            };
-        };
-        responses: {
-            /** @description Import staged and queued */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: components["schemas"]["CreatedId"];
-                    };
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    crmImportPreview: {
-        parameters: {
-            query?: {
-                page?: components["parameters"]["Page"];
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: components["schemas"]["CrmImportBatch"];
-                    };
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    crmRefreshImport: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
-                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Revision"];
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: components["schemas"]["CreatedId"];
-                    };
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    crmCommitImport: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
-                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CrmImportCommit"];
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: components["schemas"]["CrmImportResult"];
-                    };
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
     crmContacts: {
         parameters: {
             query?: {
@@ -2177,6 +2680,599 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["CrmNoteResult"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmImports: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                branch_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List spreadsheet import batches in scope */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmImportBatch"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmImportPreview: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    branch_id: string;
+                    /** Format: uuid */
+                    request_id: string;
+                    catalog_version?: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Preview stored for review */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmImportBatch"] & {
+                            replayed: boolean;
+                        };
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read one import batch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmImportBatch"] & {
+                            expired: boolean;
+                        };
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmImportRows: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the row results of a preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmImportRow"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmImportErrors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmImportCommit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Commit result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmImportBatch"] & components["schemas"]["CrmImportResult"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmQueue: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                branch_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read unassigned leads in scope */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmQueueLead"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmAssignmentOwners: {
+        parameters: {
+            query: {
+                branch_id: string;
+                team_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eligible employees */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmAssignmentOwner"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmAssign: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrmAssignInput"];
+            };
+        };
+        responses: {
+            /** @description Assignment result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmAssignmentResult"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmAssignRoundRobin: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrmRoundRobinInput"];
+            };
+        };
+        responses: {
+            /** @description Round-robin result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmAssignmentResult"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmLeadAssignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Assignment history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmAssignmentEvent"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    privacyRequests: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                status?: "received" | "verifying" | "approved" | "rejected" | "fulfilled";
+                kind?: components["schemas"]["PrivacyKind"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List privacy requests in scope */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PrivacyRequest"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    privacyRequestCreate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Request recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PrivacyRequestDetail"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    privacyRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Privacy request detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PrivacyRequestDetail"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    privacyRequestTransition: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyTransition"];
+            };
+        };
+        responses: {
+            /** @description Updated request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PrivacyRequestDetail"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    privacyRequestFulfil: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyFulfil"];
+            };
+        };
+        responses: {
+            /** @description Fulfilled request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PrivacyRequestDetail"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    contactPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contact preferences */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactPreferences"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    contactPreferenceSave: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                contact: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactPreferenceInput"];
+            };
+        };
+        responses: {
+            /** @description Updated preferences */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ContactPreferences"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    readinessReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Readiness report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReadinessReport"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    readinessRun: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Completed run */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReadinessRun"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    readinessApproval: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseApprovalInput"];
+            };
+        };
+        responses: {
+            /** @description Recorded decision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReleaseApproval"];
                     };
                 };
             };
@@ -2403,6 +3499,7 @@ export interface operations {
                     "application/json": {
                         data: {
                             id: string;
+                            invitation_token: string | null;
                         };
                     };
                 };
@@ -2434,7 +3531,13 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        data: {
+                            invitation_token: string | null;
+                        };
+                    };
+                };
             };
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];

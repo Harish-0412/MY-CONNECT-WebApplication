@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError, type DirectoryMember, type DirectoryPage, type EmployeeSession, type Role } from "../lib/api";
 import { branchName, defaultEmployee, fixtureEmployees, organization, previewDirectory, roleLabels, teamName } from "../lib/fixture";
 import DataTable, { type Column } from "./data-table";
+import ProjectLogo from "./project-logo";
 import FormField from "./form-field";
 
 const columns: Column<DirectoryMember>[] = [
@@ -125,8 +126,7 @@ export default function Workspace() {
       <a className="skip-link" href="#workspace">Skip to workspace</a>
       <header className="topbar">
         <a className="brand" href="#workspace">
-          <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
-          MY CONNECT
+          <ProjectLogo />
         </a>
         <span className={"mode" + (session ? " connected" : "")} role="status"><i aria-hidden="true" />{mode}</span>
       </header>

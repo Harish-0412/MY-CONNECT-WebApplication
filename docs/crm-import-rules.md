@@ -29,13 +29,4 @@ Pass `stage_id`, `source_id`, `campaign_id`, `custom_fields` keyed by catalog ID
 
 The browser uses the stable IDs for selection. Stored lead attribution preserves each selected label, revision and field definition at the time of use. Stage and disposition changes append an event to the lead timeline.
 
-## T2-03 import endpoints
-
-1. POST multipart form data to `/api/v1/crm/imports` with `branch_id`, a client-generated UUID `request_id`, and `file`. Use the same UUID and unchanged file and mapping to recover a submission. Include `columns` as a JSON object mapping destination keys to headers when the file uses different header names.
-2. Poll `GET /api/v1/crm/imports/{id}?page=1` for `queued`, `ready`, `failed`, or `committed`. The ready response exposes 50 preview rows per page with record numbers, errors and up to 25 same-branch candidates. Invalid and duplicate rows are skipped automatically.
-3. POST `revision` and optional `decisions` to `/api/v1/crm/imports/{id}/commit`. Each decision contains the preview `row` and an `action`. Use `use_contact` with `contact_id`, `reuse_row` with `contact_row` when the new contact came from an earlier row this batch, `create` for a separate contact, or `skip`. Conflicting source references require review and must be skipped or corrected in another upload. The response includes the result counts and created lead IDs. Retrying a committed batch with the same revision returns the saved result.
-4. After a 409 from catalog changes, POST the current `revision` to `/api/v1/crm/imports/{id}/preview` to queue a fresh preview. Commit with the returned preview revision. Private source files and preview rows are eligible for hourly cleanup after 24 hours. Committed batches retain their result.
-
-Default headers are `title`, `contact_id`, `name`, `phone`, `country`, `reference`, `stage_id`, `source_id`, and `campaign_id`. Use `field:<catalog ID>` for custom fields. A file may use a subset of these headers as long as it provides title and a contact ID or title, name, phone, and country. Use UTF-8 CSV or an XLSX workbook with one sheet. Limits are 2 MiB uploaded, 8 MiB expanded for XLSX, 128 columns, and 1,000 data rows. Use ISO text dates and preserve significant phone digits in text cells. [API contract](../contracts/openapi.yaml)
-
 Acceptance fixtures should cover duplicate rows, retries after interruption, repeat enquiries with distinct references, explicit same-branch shared-phone choices, identical numbers across branches, and a catalog change between preview and commit. [Tier 2 plan](../MY-CONNECT-IMPLEMENTATION-PLAN.md#tier-2-crm-and-lead-operations) · [API contract](../contracts/openapi.yaml)

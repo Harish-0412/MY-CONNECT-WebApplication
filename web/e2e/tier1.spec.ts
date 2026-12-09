@@ -45,14 +45,16 @@ function authenticatorCode(secret: string) {
 
 async function submitPassword(page: Page, link: string, password: string, action: string) {
   await page.goto("about:blank");
-  await page.goto(link);
+  const url = new URL(link);
+  if (action === "Activate account") url.searchParams.set("auth", "legacy");
+  await page.goto(url.href);
   await page.getByLabel("New password", { exact: true }).fill(password);
   await page.getByLabel("Confirm password", { exact: true }).fill(password);
   await page.getByRole("button", { name: action }).click();
 }
 
 async function login(page: Page, email: string, password: string) {
-  await page.goto("/");
+  await page.goto("/?auth=legacy");
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -288,34 +290,6 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
       await managerPage.getByRole("link", { name: "Employee management" }).click();
     });
 
-    await test.step("Queue a private import, review rejected rows and replay the commit", async () => {
-      const request = managerContext.request;
-      await request.get("/sanctum/csrf-cookie");
-      const csrf = (await request.storageState()).cookies.find((cookie) => cookie.name === "XSRF-TOKEN")!;
-      const response = await request.post("/api/v1/crm/imports", {
-        headers: { Origin: baseURL!, Accept: "application/json", "X-XSRF-TOKEN": decodeURIComponent(csrf.value) },
-        multipart: {
-          branch_id: setup.branch_id, request_id: randomUUID(),
-          file: { name: "enquiries.csv", mimeType: "text/csv", buffer: Buffer.from(
-            "title,name,phone,country\nImported enquiry,Queued contact,2025550142,US\nInvalid,Missing phone,,US\n",
-          ) },
-        },
-      });
-      expect(response.status()).toBe(201);
-      const path = "/api/v1/crm/imports/" + (await response.json()).data.id;
-      const get = () => request.get(path, { headers: { Referer: managerPage.url(), Accept: "application/json" } });
-      await expect.poll(async () => (await (await get()).json()).data.status, { timeout: 25_000 }).toBe("ready");
-      const preview = (await (await get()).json()).data;
-      expect(preview.rows.map((row: { status: string }) => row.status)).toEqual(["ready", "invalid"]);
-      const payload = { revision: preview.revision };
-      const first = await send(request, baseURL!, path + "/commit", payload);
-      expect(first.status()).toBe(200);
-      const result = (await first.json()).data;
-      expect(result).toMatchObject({ created: 1, invalid: 1 });
-      const retry = await send(request, baseURL!, path + "/commit", payload);
-      expect((await retry.json()).data).toEqual(result);
-    });
-
     await managerPage.getByRole("button", { name: employeeName }).click();
     await expect(managerPage.getByLabel("Call endpoint")).toHaveValue("+12025550154");
     // A simultaneous name edit leaves the current editor on its original revision.
@@ -368,7 +342,7 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
     await login(employeePage, replacement, password);
     await expect(employeePage.getByRole("heading", { name: "My workspace" })).toBeVisible();
     const resetPage = await anonymousContext.newPage();
-    await resetPage.goto("/forgot-password");
+    await resetPage.goto("/forgot-password?auth=legacy");
     await resetPage.getByLabel("Email").fill(replacement);
     await resetPage.getByRole("button", { name: "Send reset link" }).click();
     await expect(resetPage.getByRole("status")).toHaveText(/eligible/);

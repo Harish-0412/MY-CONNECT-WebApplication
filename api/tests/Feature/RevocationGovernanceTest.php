@@ -25,7 +25,7 @@ class RevocationGovernanceTest extends TestCase
         DB::table('teams')->insert(['id' => $team, 'branch_id' => $branch, 'name' => 'Team']);
         $id = app(EmployeeLifecycle::class)->invite($actor, [
             'name' => 'Employee', 'email' => $this->email(), 'role' => 'employee', 'branch_id' => $branch, 'team_id' => $team,
-        ]);
+        ])['id'];
         $reason = 'Temporary assignment concluded';
         $this->signIn($actor)->postJson("/api/v1/workforce/employees/{$id}/deactivate", ['revision' => 1])->assertUnprocessable();
         $this->assertDatabaseCount('workforce_events', 0);
@@ -49,7 +49,7 @@ class RevocationGovernanceTest extends TestCase
         $rollback = new \RuntimeException('Simulated transaction failure');
         $other = app(EmployeeLifecycle::class)->invite($actor, [
             'name' => 'Another employee', 'email' => $this->email(), 'role' => 'employee', 'branch_id' => $branch, 'team_id' => $team,
-        ]);
+        ])['id'];
         try {
             DB::transaction(function () use ($actor, $other, $rollback): never {
                 app(EmployeeLifecycle::class)->deactivate($actor, $other, 1, 'Never committed');

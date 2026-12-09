@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Crm\ContactPhones;
 use App\Crm\LeadCatalog;
-use App\Crm\LeadWriter;
 use App\Identity\WorkforceAccess;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -17,8 +16,7 @@ use stdClass;
 
 final class CrmController
 {
-    public function __construct(private WorkforceAccess $access, private ContactPhones $phones, private LeadCatalog $catalog,
-        private LeadWriter $writer) {}
+    public function __construct(private WorkforceAccess $access, private ContactPhones $phones, private LeadCatalog $catalog) {}
 
     public function contacts(Request $request): JsonResponse
     {
@@ -54,6 +52,7 @@ final class CrmController
         $lead = $this->access->leads($actor)->where('crm_leads.id', $id)
             ->firstOrFail(['crm_leads.id', 'crm_leads.title', 'crm_contacts.id as contact_id', 'crm_contacts.name as contact_name',
                 'branches.name as branch', 'crm_contacts.branch_id', 'crm_leads.owner_name as owner',
+                'crm_leads.owner_id', 'crm_leads.team_id', 'crm_leads.version',
                 'crm_leads.catalog_revision', 'crm_leads.attribution']);
         $page = DB::table('crm_lead_events')->where('lead_id', $id)->orderByDesc('occurred_at')->orderByDesc('id')
             ->paginate(25, ['id', 'kind', 'actor_name', 'note', 'occurred_at', 'attribution']);
@@ -123,10 +122,18 @@ final class CrmController
             if ($number === null) {
                 $contact = DB::table('crm_contacts')->where('id', $input['contact_id'])->where('branch_id', $branch)->firstOrFail()->id;
             } else {
-                $contact = $this->writer->contact($actor->organization_id, $branch, $input['name'], $number);
+                $contact = (string) Str::ulid();
+                DB::table('crm_contacts')->insert(['id' => $contact, 'name' => $input['name'], 'branch_id' => $branch]
+                    + $this->phones->storage($actor->organization_id, $number));
             }
-            $id = $this->writer->create($contact, $input['title'], $actor->id, $request->user()->name, $input['request_id'],
-                $attribution, $ownerId, $owner, $catalogHash);
+            $id = (string) Str::ulid();
+            $now = now('UTC')->format('Y-m-d H:i:s.u');
+            DB::table('crm_leads')->insert(['id' => $id, 'contact_id' => $contact, 'title' => $input['title'],
+                'created_by' => $actor->id, 'request_id' => $input['request_id'], 'owner_id' => $ownerId,
+                'team_id' => $owner?->team_id, 'owner_name' => $owner?->name, 'created_at' => $now,
+                'attribution' => json_encode($attribution, JSON_THROW_ON_ERROR), 'intake_catalog_hash' => $catalogHash]);
+            DB::table('crm_lead_events')->insert(['id' => (string) Str::ulid(), 'lead_id' => $id, 'kind' => 'lead.created',
+                'actor_id' => $actor->id, 'actor_name' => $request->user()->name, 'occurred_at' => $now]);
 
             return ['id' => $id, 'contact_id' => $contact];
         }, 3);

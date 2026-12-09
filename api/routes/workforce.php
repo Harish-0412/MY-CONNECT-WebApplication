@@ -21,7 +21,8 @@ Artisan::command('workforce:bootstrap {organization} {timezone} {name} {email}',
             'role' => 'super_admin', 'branch_id' => null, 'team_id' => null,
         ]);
     }, 3);
-    $this->line($organization);
+            $this->line($organization);
+        $this->comment('The invitation link is in the local mail log or returned by the workforce API.');
 
     return 0;
 })->purpose('Create an organization and queue an invitation for its first administrator');

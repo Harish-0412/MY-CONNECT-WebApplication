@@ -3,6 +3,7 @@
 import { useCallback, useState, type FormEvent } from "react";
 import { api, type Administrator } from "../lib/api";
 import { roleLabels } from "../lib/workspace-labels";
+import InvitationLink from "./invitation-link";
 import { Feedback, PageControls, usePanel } from "./management-panel";
 
 const status = { invited: "Invited", mfa_pending: "Awaiting MFA enrollment", ready: "MFA ready", deactivated: "Deactivated" };
@@ -12,24 +13,31 @@ type Props = { onSessionExpired: () => void };
 export function Administrators({ onSessionExpired }: Props) {
   const [page, setPage] = useState(1);
   const [action, setAction] = useState<Action | null>(null);
+  const [invitation, setInvitation] = useState<{ name: string; token: string } | null>(null);
   const load = useCallback(() => api.administrators(page), [page]);
   const panel = usePanel(load, onSessionExpired);
-  function open(next: Action) { panel.clear(); setAction(next); }
+  function open(next: Action) { panel.clear(); setInvitation(null); setAction(next); }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!action) return;
     const form = new FormData(event.currentTarget);
     const reason = String(form.get("reason")).trim();
-    await panel.run(() => {
-      if (action.type === "invite") return api.inviteAdministrator({ name: String(form.get("name")), email: String(form.get("email")), reason });
-      if (action.type === "resend") return api.resendAdministrator(action.admin.id, reason);
-      return api.deactivateAdministrator(action.admin.id, { reason, revision: action.admin.revision });
-    }, action.type === "deactivate" ? "Administrator deactivated." : "Administrator invitation queued.", () => setAction(null));
+    const close = () => setAction(null);
+    if (action.type === "invite") {
+      const result = await panel.run(() => api.inviteAdministrator({ name: String(form.get("name")), email: String(form.get("email")), reason }), "Administrator invitation queued.", close);
+      if (result?.invitation_token) setInvitation({ name: String(form.get("name")), token: result.invitation_token });
+    } else if (action.type === "resend") {
+      const result = await panel.run(() => api.resendAdministrator(action.admin.id, reason), "Administrator invitation queued.", close);
+      if (result?.invitation_token) setInvitation({ name: action.admin.name, token: result.invitation_token });
+    } else {
+      await panel.run(() => api.deactivateAdministrator(action.admin.id, { reason, revision: action.admin.revision }), "Administrator deactivated.", close);
+    }
   }
   return <section className="directory" id="administrators" aria-labelledby="administrators-title">
     <header className="section-actions"><h2 id="administrators-title">Administrators</h2>
       <button className="primary" disabled={panel.busy} onClick={() => open({ type: "invite" })}>Invite administrator</button></header>
     <Feedback error={panel.error} notice={panel.notice} />
+    {invitation && <InvitationLink name={invitation.name} token={invitation.token} />}
     {action && <form className="employee-editor" onSubmit={submit} key={action.type + (action.type === "invite" ? "" : action.admin.id)}>
       <fieldset className="workforce-fields" disabled={panel.busy}>
         <legend>{action.type === "invite" ? "New Super Admin" : (action.type === "resend" ? "Resend invitation to " : "Deactivate ") + action.admin.name}</legend>

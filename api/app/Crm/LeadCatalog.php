@@ -42,11 +42,7 @@ final class LeadCatalog
 
     public function intake(string $organization, string $branch, array $input): array
     {
-        return $this->validateIntake($this->effective($organization, $branch), $input);
-    }
-
-    public function validateIntake(array $catalog, array $input): array
-    {
+        $catalog = $this->effective($organization, $branch);
         $this->checkVersion($catalog, $input);
         $items = collect($catalog['items'])->keyBy('id');
         $initial = $items->where('kind', 'stage')->filter(fn ($item) => $item['options']->initial);

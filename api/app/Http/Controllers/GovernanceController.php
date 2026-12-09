@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Identity\EmployeeLifecycle;
+use App\Identity\InvitationService;
 use App\Identity\SuperAdminGovernance;
 use App\Identity\WorkforceAccess;
 use Illuminate\Http\JsonResponse;
@@ -36,6 +37,7 @@ final class GovernanceController
             'status' => match (true) {
                 ! (bool) $entry->active => 'deactivated',
                 $entry->email_verified_at === null => 'invited',
+                ! config('identity.require_mfa') => 'ready',
                 $entry->mfa_confirmed_at === null => 'mfa_pending',
                 default => 'ready',
             },
@@ -70,18 +72,21 @@ final class GovernanceController
             'name' => ['required', 'string', 'max:150'], 'email' => ['required', 'email', 'max:254'],
             'reason' => $this->reasonRules(),
         ]);
-        $id = $governance->invite($request->user(), $input['name'], Str::lower($input['email']), $input['reason']);
+        $created = $governance->invite($request->user(), $input['name'], Str::lower($input['email']), $input['reason']);
 
-        return response()->json(['data' => ['id' => $id]], 201);
+        return response()->json(['data' => [
+            'id' => $created['id'],
+            'invitation_token' => InvitationService::expose($created['invitation_token']),
+        ]], 201);
     }
 
-    public function resend(Request $request, string $employee, SuperAdminGovernance $governance): Response
+    public function resend(Request $request, string $employee, SuperAdminGovernance $governance): JsonResponse
     {
         $this->actor($request);
         $input = $request->validate(['reason' => $this->reasonRules()]);
-        $governance->resend($request->user(), $employee, $input['reason']);
+        $token = $governance->resend($request->user(), $employee, $input['reason']);
 
-        return response()->noContent(202);
+        return response()->json(['data' => ['invitation_token' => InvitationService::expose($token)]], 202);
     }
 
     public function deactivate(Request $request, string $employee, EmployeeLifecycle $employees): Response

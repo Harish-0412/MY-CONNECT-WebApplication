@@ -18,17 +18,17 @@ final class EmployeeLifecycle
         private PrivilegedAudit $audit,
     ) {}
 
-    public function invite(User $actor, array $input): string
+    public function invite(User $actor, array $input): array
     {
-        return DB::transaction(function () use ($actor, $input): string {
+        return DB::transaction(function () use ($actor, $input): array {
             $manager = $this->lockManager($actor);
             $scope = $this->validateScope($manager, $input);
 
-            $id = $this->createPending($manager->organization_id, $input['name'], $input['email'], $scope);
-            $target = (object) (['id' => $id, 'organization_id' => $manager->organization_id] + $scope);
+            $created = $this->createPending($manager->organization_id, $input['name'], $input['email'], $scope);
+            $target = (object) (['id' => $created['id'], 'organization_id' => $manager->organization_id] + $scope);
             $this->audit->record($manager, $target, 'employee.invited', 'Employee onboarding');
 
-            return $id;
+            return $created;
         }, 3);
     }
 
@@ -113,17 +113,20 @@ final class EmployeeLifecycle
         $user->forceFill(['session_version' => $user->session_version + 1, 'remember_token' => null])->save();
         DB::table('password_reset_tokens')->where('email', $user->email)->delete();
         $this->events->append($manager, $employee, null, WorkforceEvents::OFFBOARDED, $user->session_version);
+        app(\App\Crm\AssignmentEngine::class)->release($manager, $employee, $reason);
         $this->audit->record($manager, $employee,
             $employee->role === 'super_admin' ? 'super_admin.deactivated' : 'employee.deactivated', $reason);
     }
 
-    public function resend(User $actor, string $id): void
+    public function resend(User $actor, string $id): string
     {
-        DB::transaction(function () use ($actor, $id): void {
+        return DB::transaction(function () use ($actor, $id): string {
             $manager = $this->lockManager($actor);
             $employee = $this->managed($manager, $id, lock: true);
-            $this->invitations->issue($employee, User::whereKey($employee->user_id)->firstOrFail());
+            $token = $this->invitations->issue($employee, User::whereKey($employee->user_id)->firstOrFail());
             $this->audit->record($manager, $employee, 'employee.invitation_resent', 'Replacement onboarding invitation');
+
+            return $token;
         }, 3);
     }
 
@@ -137,22 +140,22 @@ final class EmployeeLifecycle
         return $employee;
     }
 
-    public function createPending(string $organization, string $name, string $email, array $scope): string
+    public function createPending(string $organization, string $name, string $email, array $scope): array
     {
         if (User::where('email', $email)->exists()) {
             throw ValidationException::withMessages(['email' => 'This email address cannot be invited.']);
         }
         $user = User::create(['name' => $name, 'email' => $email, 'password' => Str::random(48)]);
         $id = (string) Str::ulid();
-        $employee = ['id' => $id, 'user_id' => $user->id, 'organization_id' => $organization, 'active' => true] + $scope;
+        $employee = ['id' => $id, 'user_id' => $user->id, 'organization_id' => $organization, 'active' => true, 'revision' => 1] + $scope;
         DB::table('employees')->insert($employee);
         if ($this->access->requiresTeam($scope['role'])) {
             DB::table('employees')->where('id', $id)->update(['extension' => $this->reserveExtension($id)]);
         }
         $this->recordMembership($id, $scope);
-        $this->invitations->issue((object) $employee, $user);
+        $token = $this->invitations->issue((object) $employee, $user);
 
-        return $id;
+        return ['id' => $id, 'invitation_token' => $token];
     }
 
     private function lockManager(User $user): stdClass

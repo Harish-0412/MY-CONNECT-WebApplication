@@ -39,9 +39,9 @@ function CatalogScope({ branch, ownBranch, onSessionExpired }: {
   const items = panel.data ?? [];
   const canCreate = !branch || localKinds.includes(kind);
 
-  function save(label: string, archived: boolean, options: CrmCatalogOptions) {
+  function save(label: string, archived: boolean, options: CrmCatalogOptions): Promise<unknown> | undefined {
     if (!editing) return;
-    return panel.run(() => editing === "new"
+    return panel.run<unknown>(() => editing === "new"
       ? api.createCatalogItem({ kind, label, options, branch_id: branch || null })
       : api.updateCatalogItem(editing.id, { revision: editing.revision, label, archived, options }),
     "Catalog entry saved.", () => setEditing(null));
@@ -72,7 +72,7 @@ function CatalogScope({ branch, ownBranch, onSessionExpired }: {
 
 function CatalogEditor({ kind, entry, stages, busy, save, close }: {
   kind: CrmCatalogKind; entry?: CrmCatalogItem; stages: CrmCatalogItem[]; busy: boolean;
-  save: (label: string, archived: boolean, options: CrmCatalogOptions) => Promise<void> | undefined; close: () => void;
+  save: (label: string, archived: boolean, options: CrmCatalogOptions) => Promise<unknown> | undefined; close: () => void;
 }) {
   const [fieldType, setFieldType] = useState(entry?.options.type ?? "text");
   function submit(event: FormEvent<HTMLFormElement>) {

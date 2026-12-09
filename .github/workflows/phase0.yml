@@ -42,6 +42,7 @@ jobs:
         env:
           # The three browser journeys share one client IP on the disposable CI stack.
           IDENTITY_ATTEMPTS_PER_MINUTE: "30"
+          IDENTITY_ALLOW_LEGACY_ACTIVATION: "true"
         run: |
           node scripts/init-local.mjs
           docker compose config --quiet
@@ -65,6 +66,7 @@ jobs:
           AWS_ENDPOINT: http://objects:8333
           AWS_USE_PATH_STYLE_ENDPOINT: "true"
           IDENTITY_ATTEMPTS_PER_MINUTE: "30"
+          IDENTITY_ALLOW_LEGACY_ACTIVATION: "true"
           PLAYWRIGHT_BASE_URL: https://localhost
           PLAYWRIGHT_ALLOW_SELF_SIGNED: "true"
         run: |

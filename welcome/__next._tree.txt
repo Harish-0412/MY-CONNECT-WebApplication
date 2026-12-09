@@ -1,0 +1,5 @@
+:HL["/MY-CONNECT-WebApplication/_next/static/chunks/1x65hz-peinof.css","style"]
+:HL["/MY-CONNECT-WebApplication/_next/static/chunks/386fpvc597p26.css","style"]
+2:[["children",{"s":"__PAGE__","h":160}]]
+1:[["children",{"s":"welcome","h":96,"c":"$Q2"}]]
+0:{"b":"7ZM0CXAc4-HFHJH86TwnE","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

@@ -1,8 +1,11 @@
 import type { components, operations } from "./api-schema";
 
+export const pagesPreview = process.env.NEXT_PUBLIC_PAGES_PREVIEW === "true";
+
 type ApiErrorPayload = components["schemas"]["ApiError"];
 export type EmployeeSession = components["schemas"]["EmployeeSession"];
 export type DirectoryPage = components["schemas"]["DirectoryPage"];
+export type WorkspaceDashboard = components["schemas"]["WorkspaceDashboard"];
 export type DirectoryMember = components["schemas"]["DirectoryMember"];
 export type Role = components["schemas"]["Role"];
 export type EmployeeChanges = components["schemas"]["EmployeeChanges"];
@@ -24,6 +27,20 @@ export type CrmCatalogKind = components["schemas"]["CrmCatalogKind"];
 export type CrmCatalogOptions = components["schemas"]["CrmCatalogOptions"];
 export type CrmEffectiveCatalog = components["schemas"]["CrmEffectiveCatalog"];
 export type CrmAttribution = components["schemas"]["CrmAttribution"];
+export type CrmImportBatch = components["schemas"]["CrmImportBatch"];
+export type CrmImportRow = components["schemas"]["CrmImportRow"];
+export type CrmQueueLead = components["schemas"]["CrmQueueLead"];
+export type CrmAssignmentOwner = components["schemas"]["CrmAssignmentOwner"];
+export type CrmAssignmentEvent = components["schemas"]["CrmAssignmentEvent"];
+export type PrivacyRequest = components["schemas"]["PrivacyRequest"];
+export type PrivacyRequestDetail = components["schemas"]["PrivacyRequestDetail"];
+export type PrivacyKind = components["schemas"]["PrivacyKind"];
+export type ContactPreferences = components["schemas"]["ContactPreferences"];
+export type ReadinessReport = components["schemas"]["ReadinessReport"];
+export type ReadinessRun = components["schemas"]["ReadinessRun"];
+export type SecretReference = components["schemas"]["SecretReference"];
+export type ReleaseApproval = components["schemas"]["ReleaseApproval"];
+export type CrmImportPreview = CrmImportBatch & { replayed: boolean };
 
 type OpenSession = operations["openDemoSession"]["requestBody"]["content"]["application/json"];
 type Capabilities = operations["capabilities"]["responses"][200]["content"]["application/json"];
@@ -36,6 +53,7 @@ type Data<K extends keyof operations, Status extends number = 200> = operations[
 } ? T : never;
 
 export type LoginState = Data<"signIn">["state"];
+export type FirebaseIdentityState = Data<"openFirebaseSession">["state"];
 export type EmployeeDetails = Data<"employeeDetails">;
 
 export class ApiError extends Error {
@@ -52,8 +70,10 @@ export class ApiError extends Error {
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set("Accept", "application/json");
-  const response = await fetch(path, { ...options, headers, credentials: "same-origin", cache: "no-store" });
-  if (response.status === 204 || response.status === 202) return undefined as T;
+  const response = pagesPreview
+    ? await (await import("./pages-preview")).previewResponse(path, options)
+    : await fetch(path, { ...options, headers, credentials: "same-origin", cache: "no-store" });
+  if (response.status === 204) return undefined as T;
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { error?: ApiErrorPayload } | null;
     throw new ApiError(
@@ -62,10 +82,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       Object.values(body?.error?.fields ?? {})[0]?.[0] ?? body?.error?.message ?? "The workspace service is unavailable.",
     );
   }
-  return response.json() as Promise<T>;
+  const body = await response.text();
+  return (body ? JSON.parse(body) : undefined) as T;
 }
 
 async function csrfHeaders(): Promise<Headers> {
+  if (pagesPreview) return new Headers();
   await request<void>("/sanctum/csrf-cookie");
   const cookie = document.cookie.split("; ").find((value) => value.startsWith("XSRF-TOKEN="));
   if (!cookie) throw new Error("The session cookie is unavailable. Reopen the workspace and try again.");
@@ -78,6 +100,11 @@ async function mutate<T>(path: string, body?: unknown, method = "POST"): Promise
   return request<T>(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 }
 
+async function upload<T>(path: string, body: FormData): Promise<T> {
+  const headers = await csrfHeaders();
+  return request<T>(path, { method: "POST", headers, body });
+}
+
 const identityPath = "/api/v1/identity/";
 const workforcePath = "/api/v1/workforce/";
 const employeePath = (id: string) => workforcePath + "employees/" + encodeURIComponent(id);
@@ -86,6 +113,9 @@ const governancePath = "/api/v1/governance/";
 const administratorPath = (id: string) => governancePath + "administrators/" + encodeURIComponent(id);
 
 export const api = {
+  async dashboard(signal: AbortSignal) {
+    return (await request<{ data: WorkspaceDashboard }>("/api/v1/dashboard", { signal })).data;
+  },
   async crmCatalog(branch: string, fromStage?: string) {
     const params = new URLSearchParams({ branch_id: branch });
     if (fromStage) params.set("from_stage_id", fromStage);
@@ -119,6 +149,79 @@ export const api = {
   async intake(payload: CrmIntake) {
     return (await mutate<{ data: Data<"crmIntake", 201> }>("/api/v1/crm/leads", payload)).data;
   },
+  imports(page = 1, branch = "") {
+    const query = new URLSearchParams({ page: String(page) });
+    if (branch) query.set("branch_id", branch);
+    return request<PageResult<CrmImportBatch>>("/api/v1/crm/imports?" + query);
+  },
+  async importPreview(form: FormData) {
+    return (await upload<{ data: CrmImportPreview }>("/api/v1/crm/imports", form)).data;
+  },
+  async importBatch(id: string) {
+    return (await request<{ data: CrmImportBatch & { expired: boolean } }>("/api/v1/crm/imports/" + encodeURIComponent(id))).data;
+  },
+  importRows(id: string, page: number) {
+    return request<PageResult<CrmImportRow>>("/api/v1/crm/imports/" + encodeURIComponent(id) + "/rows?page=" + page);
+  },
+  importErrorsUrl(id: string) {
+    return "/api/v1/crm/imports/" + encodeURIComponent(id) + "/errors";
+  },
+  async importCommit(id: string) {
+    return (await mutate<{ data: CrmImportPreview & components["schemas"]["CrmImportResult"] }>(
+      "/api/v1/crm/imports/" + encodeURIComponent(id) + "/commit", undefined)).data;
+  },
+  queue(page = 1, branch = "") {
+    const query = new URLSearchParams({ page: String(page) });
+    if (branch) query.set("branch_id", branch);
+    return request<PageResult<CrmQueueLead>>("/api/v1/crm/queues?" + query);
+  },
+  async assignmentOwners(branch: string, team = "") {
+    const query = new URLSearchParams({ branch_id: branch });
+    if (team) query.set("team_id", team);
+    return (await request<{ data: CrmAssignmentOwner[] }>("/api/v1/crm/assignment-owners?" + query)).data;
+  },
+  async assign(payload: Body<"crmAssign">) {
+    return (await mutate<{ data: Data<"crmAssign"> }>("/api/v1/crm/assignments", payload)).data;
+  },
+  async assignRoundRobin(payload: Body<"crmAssignRoundRobin">) {
+    return (await mutate<{ data: Data<"crmAssignRoundRobin"> }>("/api/v1/crm/assignments/round-robin", payload)).data;
+  },
+  async leadAssignments(id: string) {
+    return (await request<{ data: CrmAssignmentEvent[] }>("/api/v1/crm/leads/" + encodeURIComponent(id) + "/assignments")).data;
+  },
+  privacyRequests(page = 1, status = "", kind = "") {
+    const query = new URLSearchParams({ page: String(page) });
+    if (status) query.set("status", status);
+    if (kind) query.set("kind", kind);
+    return request<PageResult<PrivacyRequest>>("/api/v1/privacy/requests?" + query);
+  },
+  async privacyRequest(id: string) {
+    return (await request<{ data: PrivacyRequestDetail }>("/api/v1/privacy/requests/" + encodeURIComponent(id))).data;
+  },
+  async createPrivacyRequest(payload: Body<"privacyRequestCreate">) {
+    return (await mutate<{ data: Data<"privacyRequestCreate", 201> }>("/api/v1/privacy/requests", payload)).data;
+  },
+  async transitionPrivacy(id: string, payload: Body<"privacyRequestTransition">) {
+    return (await mutate<{ data: Data<"privacyRequestTransition"> }>("/api/v1/privacy/requests/" + encodeURIComponent(id), payload, "PATCH")).data;
+  },
+  async fulfilPrivacy(id: string, payload: Body<"privacyRequestFulfil">) {
+    return (await mutate<{ data: Data<"privacyRequestFulfil"> }>("/api/v1/privacy/requests/" + encodeURIComponent(id) + "/fulfil", payload)).data;
+  },
+  async contactPreferences(id: string) {
+    return (await request<{ data: ContactPreferences }>("/api/v1/privacy/contacts/" + encodeURIComponent(id) + "/preferences")).data;
+  },
+  async saveContactPreference(id: string, payload: Body<"contactPreferenceSave">) {
+    return (await mutate<{ data: Data<"contactPreferenceSave"> }>("/api/v1/privacy/contacts/" + encodeURIComponent(id) + "/preferences", payload, "PUT")).data;
+  },
+  async readinessReport() {
+    return (await request<{ data: ReadinessReport }>("/api/v1/readiness")).data;
+  },
+  async runReadiness() {
+    return (await mutate<{ data: Data<"readinessRun", 201> }>("/api/v1/readiness/runs")).data;
+  },
+  async recordApproval(payload: Body<"readinessApproval">) {
+    return (await mutate<{ data: Data<"readinessApproval", 201> }>("/api/v1/readiness/approvals", payload)).data;
+  },
   addLeadNote(id: string, payload: Body<"crmNote">) {
     return mutate<{ data: Data<"crmNote"> }>("/api/v1/crm/leads/" + encodeURIComponent(id) + "/notes", payload);
   },
@@ -140,11 +243,11 @@ export const api = {
   administrators(page = 1) {
     return request<PageResult<Administrator>>(governancePath + "administrators?page=" + page);
   },
-  inviteAdministrator(payload: Body<"inviteSuperAdministrator">) {
-    return mutate<{ data: { id: string } }>(governancePath + "administrators", payload);
+  async inviteAdministrator(payload: Body<"inviteSuperAdministrator">) {
+    return (await mutate<{ data: Data<"inviteSuperAdministrator", 201> }>(governancePath + "administrators", payload)).data;
   },
-  resendAdministrator(id: string, reason: string) {
-    return mutate<void>(administratorPath(id) + "/resend", { reason });
+  async resendAdministrator(id: string, reason: string) {
+    return (await mutate<{ data: Data<"resendSuperAdministratorInvitation", 202> }>(administratorPath(id) + "/resend", { reason })).data;
   },
   deactivateAdministrator(id: string, payload: Body<"deactivateSuperAdministrator">) {
     return mutate<void>(administratorPath(id) + "/deactivate", payload);
@@ -170,6 +273,17 @@ export const api = {
   },
   async signOut() {
     await mutate<void>("/api/v1/session", undefined, "DELETE");
+  },
+  async register(payload: Body<"registerWorkspace">) {
+    return (await mutate<{ data: Data<"registerWorkspace", 201> }>(identityPath + "register", payload)).data.state;
+  },
+  async firebaseSession(idToken: string) {
+    return (await mutate<{ data: Data<"openFirebaseSession"> }>(identityPath + "firebase/session", { id_token: idToken })).data.state;
+  },
+  async acceptFirebaseInvitation(token: string, idToken: string) {
+    return (await mutate<{ data: Data<"acceptFirebaseInvitation"> }>(identityPath + "firebase/accept-invitation", {
+      token, id_token: idToken,
+    })).data.state;
   },
   async login(payload: Body<"signIn">) {
     return (await mutate<{ data: Data<"signIn"> }>(identityPath + "login", payload)).data.state;
@@ -211,7 +325,7 @@ export const api = {
   deactivateEmployee(id: string, revision: number, reason: string) {
     return mutate<void>(employeePath(id) + "/deactivate", { revision, reason });
   },
-  resendInvitation(id: string) {
-    return mutate<void>(employeePath(id) + "/resend");
+  async resendInvitation(id: string) {
+    return (await mutate<{ data: Data<"resendEmployeeInvitation", 202> }>(employeePath(id) + "/resend")).data;
   },
 };

@@ -15,28 +15,30 @@ final class SuperAdminGovernance
         private PrivilegedAudit $audit,
     ) {}
 
-    public function invite(User $actor, string $name, string $email, string $reason): string
+    public function invite(User $actor, string $name, string $email, string $reason): array
     {
-        return DB::transaction(function () use ($actor, $name, $email, $reason): string {
+        return DB::transaction(function () use ($actor, $name, $email, $reason): array {
             $manager = $this->lockSuperAdmin($actor);
             $scope = ['role' => 'super_admin', 'branch_id' => null, 'team_id' => null];
-            $id = $this->employees->createPending($manager->organization_id, $name, $email, $scope);
-            $target = (object) (['id' => $id, 'organization_id' => $manager->organization_id] + $scope);
+            $created = $this->employees->createPending($manager->organization_id, $name, $email, $scope);
+            $target = (object) (['id' => $created['id'], 'organization_id' => $manager->organization_id] + $scope);
             $this->audit->record($manager, $target, 'super_admin.invited', $reason);
 
-            return $id;
+            return $created;
         }, 3);
     }
 
-    public function resend(User $actor, string $id, string $reason): void
+    public function resend(User $actor, string $id, string $reason): string
     {
-        DB::transaction(function () use ($actor, $id, $reason): void {
+        return DB::transaction(function () use ($actor, $id, $reason): string {
             $manager = $this->lockSuperAdmin($actor);
             $target = DB::table('employees')->where('organization_id', $manager->organization_id)
                 ->where('role', 'super_admin')->where('id', $id)->lockForUpdate()->first();
             abort_unless($target, 404);
-            $this->invitations->issue($target, User::whereKey($target->user_id)->firstOrFail());
+            $token = $this->invitations->issue($target, User::whereKey($target->user_id)->firstOrFail());
             $this->audit->record($manager, $target, 'super_admin.invitation_resent', $reason);
+
+            return $token;
         }, 3);
     }
 

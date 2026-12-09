@@ -3,6 +3,7 @@
 import { useCallback, useState, type FormEvent } from "react";
 import { api, type CrmAttribution, type CrmCatalogItem, type CrmContact, type CrmEffectiveCatalog, type CrmLeadProfile } from "../lib/api";
 import { Feedback, PageControls, usePanel } from "./management-panel";
+import { ContactPreferenceTable } from "./privacy";
 
 type Props = { manage: boolean; onSessionExpired: () => void };
 const contactLink = (id: string) => "#customers/contact/" + encodeURIComponent(id);
@@ -41,6 +42,8 @@ function ContactProfile({ id, manage, onSessionExpired }: Props & { id: string }
   const [adding, setAdding] = useState(false);
   const load = useCallback(() => api.contact(id, page), [id, page]);
   const panel = usePanel(load, onSessionExpired);
+  const preferences = usePanel(useCallback(async () => manage ? await api.contactPreferences(id) : null,
+    [id, manage]), onSessionExpired);
   const profile = panel.data;
   if (adding && profile && manage) return <Intake contact={profile} onSessionExpired={onSessionExpired} cancel={() => setAdding(false)} />;
   return <section className="directory management-body" aria-label="Customer profile">
@@ -49,7 +52,9 @@ function ContactProfile({ id, manage, onSessionExpired }: Props & { id: string }
       {manage && <button onClick={() => setAdding(true)}>Add enquiry</button>}</div>
       <ul className="structure-list">{profile.leads.map((lead) => <li key={lead.id}><a href={leadLink(lead.id)}>{lead.title}</a>
         <time dateTime={lead.created_at}>{new Date(lead.created_at).toLocaleString()}</time></li>)}</ul>
-      <PageControls meta={profile.meta} change={setPage} label="Enquiry pages" /></>}
+      <PageControls meta={profile.meta} change={setPage} label="Enquiry pages" />
+      {preferences.data && <ContactPreferenceTable value={preferences.data}
+        onSessionExpired={onSessionExpired} refresh={preferences.refresh} />}</>}
   </section>;
 }
 
@@ -58,6 +63,8 @@ function LeadProfile({ id, manage, onSessionExpired }: Props & { id: string }) {
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const load = useCallback(() => api.lead(id, page), [id, page]);
   const panel = usePanel(load, onSessionExpired);
+  const assignments = usePanel(useCallback(async () => manage ? await api.leadAssignments(id) : [],
+    [id, manage]), onSessionExpired);
   const lead = panel.data;
   function addNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -75,8 +82,12 @@ function LeadProfile({ id, manage, onSessionExpired }: Props & { id: string }) {
       <Attribution value={lead.attribution} />
       {manage && <LeadCatalogUpdate key={lead.catalog_revision} lead={lead} onSessionExpired={onSessionExpired}
         refresh={() => { setPage(1); panel.refresh(); }} />}
+      {assignments.data && assignments.data.length > 0 && <><h3>Assignment history</h3>
+        <ol>{assignments.data.map((entry) => <li key={entry.id}><strong>{entry.employee_name ?? "Branch queue"}</strong>
+          {" · "}{entry.rule.replace("_", " ")} · <time dateTime={entry.occurred_at}>{new Date(entry.occurred_at).toLocaleString()}</time>
+          {entry.note && <p>{entry.note}</p>}</li>)}</ol></>}
       <h3>Timeline</h3>
-      <ol>{lead.timeline.map((entry) => <li key={entry.id}><strong>{entry.kind === "lead.created" ? "Enquiry opened" : entry.kind === "note.added" ? "Note added" : "Lead updated"}</strong>
+      <ol>{lead.timeline.map((entry) => <li key={entry.id}><strong>{entry.kind === "lead.created" ? "Enquiry opened" : entry.kind === "note.added" ? "Note added" : entry.kind === "lead.imported" ? "Imported" : entry.kind === "lead.assigned" ? "Assignment changed" : "Lead updated"}</strong>
         {" · "}{entry.actor_name} · <time dateTime={entry.occurred_at}>{new Date(entry.occurred_at).toLocaleString()}</time>
         <Attribution value={entry.attribution} />
         {entry.note && <p>{entry.note}</p>}</li>)}</ol>

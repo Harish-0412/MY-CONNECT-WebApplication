@@ -17,6 +17,7 @@ final class RequireIdentitySession
         $user = $request->user();
         abort_unless($request->hasSession() && $user, 401);
         if ($request->session()->get('identity.version') !== $user->session_version
+            || ($user->firebase_uid !== null && $request->session()->get('identity.firebase_expires_at', 0) <= now()->timestamp)
             || $this->identity->revoked($request->session()->getId())) {
             $this->identity->signOut($request);
             abort(401);

@@ -23,7 +23,7 @@ class IdentityWorkforceTest extends TestCase
         $id = app(EmployeeLifecycle::class)->invite($manager, [
             'name' => 'Onboarding '.Str::random(8), 'email' => Str::lower(Str::random(12)).'@workspace.test',
             'role' => 'employee', 'branch_id' => $branch, 'team_id' => $team,
-        ]);
+        ])['id'];
         $initial = DB::table('employee_invitations')->where('employee_id', $id)->value('token_digest');
         app(EmployeeLifecycle::class)->resend($manager, $id);
         $this->assertNotSame($initial, DB::table('employee_invitations')->where('employee_id', $id)->value('token_digest'));
@@ -52,7 +52,7 @@ class IdentityWorkforceTest extends TestCase
         $service = app(EmployeeLifecycle::class);
         $data = ['name' => 'Operator '.Str::random(8), 'role' => 'employee',
             'branch_id' => $branch, 'team_id' => $team, 'endpoint' => '+12025550155'];
-        $id = $service->invite($manager, $data + ['email' => Str::lower(Str::random(12)).'@workspace.test']);
+        $id = $service->invite($manager, $data + ['email' => Str::lower(Str::random(12)).'@workspace.test'])['id'];
         $employee = DB::table('employees')->find($id);
         $this->assertSame('76115', $employee->extension);
         $this->assertNotSame($data['endpoint'], $employee->endpoint);
@@ -60,7 +60,7 @@ class IdentityWorkforceTest extends TestCase
         $service->deactivate($manager, $id, 1, 'Closing the temporary placement');
         $this->assertNotNull(DB::table('extension_reservations')->where('extension', '76115')->value('retired_at'));
         $this->assertNotNull(DB::table('employee_memberships')->where('employee_id', $id)->value('ended_at'));
-        $next = $service->invite($manager, $data + ['email' => Str::lower(Str::random(12)).'@workspace.test']);
+        $next = $service->invite($manager, $data + ['email' => Str::lower(Str::random(12)).'@workspace.test'])['id'];
         $this->assertSame('76116', DB::table('employees')->find($next)->extension);
     }
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Identity\PrivilegedAudit;
 use App\Identity\StructureInUse;
 use App\Identity\WorkforceAccess;
+use App\Rules\BusinessTimezone;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,7 +35,7 @@ final class OrganizationController
     {
         DB::transaction(function () use ($request): void {
             $actor = $this->access->authorize($this->access->lockActor($request->user()), 'organization.manage');
-            $input = $request->validate($this->editRules() + ['timezone' => ['required', 'timezone']]);
+            $input = $request->validate($this->editRules() + ['timezone' => ['required', new BusinessTimezone]]);
             $query = DB::table('organizations')->where('id', $actor->organization_id);
             $this->checkRevision($query->first(), $input);
             $query->update(['name' => $input['name'], 'timezone' => $input['timezone'], 'revision' => $input['revision'] + 1]);
@@ -103,7 +104,7 @@ final class OrganizationController
             $input = $request->validate(['revision' => ['required', 'integer', 'min:1'], 'reason' => ['required', 'string', 'max:500']]);
             $this->checkRevision($row, $input);
             $references = match ($kind) {
-                'branches' => ['branch_id', ['teams', 'departments', 'employees', 'employee_memberships', 'fixture_customers', 'crm_contacts', 'crm_catalog', 'crm_imports']],
+                'branches' => ['branch_id', ['teams', 'departments', 'employees', 'employee_memberships', 'fixture_customers', 'crm_contacts', 'crm_catalog']],
                 'departments' => ['department_id', ['teams']],
                 'teams' => ['team_id', ['employees', 'employee_memberships', 'crm_leads']],
             };

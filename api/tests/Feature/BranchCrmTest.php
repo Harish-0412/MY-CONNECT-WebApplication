@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -103,5 +104,32 @@ final class BranchCrmTest extends TestCase
         $this->signIn('kabir');
         $this->getJson('/api/v1/crm/contacts?q=Casey')->assertOk()->assertJsonPath('meta.total', 0);
         $this->getJson('/api/v1/crm/contacts/'.$first['contact_id'])->assertNotFound();
+    }
+
+    public function test_dashboard_counts_scoped_enquiries_on_the_organization_calendar(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-09 19:00:00', 'UTC'));
+        $this->signIn('anika');
+        $visible = $this->postJson('/api/v1/crm/leads', $this->enquiry())->assertCreated()->json('data');
+        $this->postJson('/api/v1/crm/leads', $this->enquiry(['branch_id' => 'pune', 'owner_id' => 'sana']))->assertCreated();
+        $this->postJson('/api/v1/crm/leads', ['contact_id' => $visible['contact_id'], 'branch_id' => 'bengaluru',
+            'owner_id' => 'rohan', 'title' => 'Follow-up enquiry', 'request_id' => (string) Str::uuid()])->assertCreated();
+
+        $this->getJson('/api/v1/dashboard')->assertOk()->assertJsonPath('data.people.total', 11)
+            ->assertJsonPath('data.people.offboarded', 1)->assertJsonPath('data.structure.teams', 4)
+            ->assertJsonPath('data.enquiries.contacts', 2)->assertJsonPath('data.enquiries.total', 3)
+            ->assertJsonPath('data.enquiries.activity.13', ['date' => '2026-12-10', 'count' => 3]);
+
+        $this->signIn('mira');
+        $this->getJson('/api/v1/dashboard')->assertOk()->assertJsonPath('data.people.total', 5)
+            ->assertJsonPath('data.structure.branches', 1)->assertJsonPath('data.enquiries.contacts', 1)
+            ->assertJsonPath('data.enquiries.total', 2)->assertJsonCount(2, 'data.enquiries.recent');
+
+        $this->signIn('neha');
+        $this->getJson('/api/v1/dashboard')->assertOk()->assertJsonPath('data.people.total', 1)
+            ->assertJsonPath('data.structure', null)->assertJsonPath('data.enquiries.total', 1)
+            ->assertJsonCount(1, 'data.enquiries.recent')->assertJsonPath('data.enquiries.recent.0.id', $visible['id'])
+            ->assertJsonPath('data.enquiries.activity.13.count', 1);
+        $this->travelBack();
     }
 }

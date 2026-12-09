@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Identity\EmployeeLifecycle;
+use App\Identity\InvitationService;
 use App\Identity\WorkforceAccess;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -78,9 +79,12 @@ final class EmployeeController
         $this->manager($request);
         $input = $this->input($request, invite: true);
         $input['email'] = Str::lower($input['email']);
-        $id = $this->employees->invite($request->user(), $input);
+        $created = $this->employees->invite($request->user(), $input);
 
-        return response()->json(['data' => ['id' => $id]], 201);
+        return response()->json(['data' => [
+            'id' => $created['id'],
+            'invitation_token' => InvitationService::expose($created['invitation_token']),
+        ]], 201);
     }
 
     public function update(Request $request, string $employee): Response
@@ -102,12 +106,12 @@ final class EmployeeController
         return response()->noContent();
     }
 
-    public function resend(Request $request, string $employee): Response
+    public function resend(Request $request, string $employee): JsonResponse
     {
         $this->manager($request);
-        $this->employees->resend($request->user(), $employee);
+        $token = $this->employees->resend($request->user(), $employee);
 
-        return response()->noContent(202);
+        return response()->json(['data' => ['invitation_token' => InvitationService::expose($token)]], 202);
     }
 
     private function manager(Request $request): stdClass

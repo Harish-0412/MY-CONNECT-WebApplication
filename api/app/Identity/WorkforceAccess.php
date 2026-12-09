@@ -54,7 +54,8 @@ final class WorkforceAccess
 
     public function requiresMfa(stdClass $employee): bool
     {
-        return in_array($employee->role, ['super_admin', 'branch_admin'], true);
+        return config('identity.require_mfa')
+            && in_array($employee->role, ['super_admin', 'branch_admin'], true);
     }
 
     public function permissions(stdClass $employee, bool $demo = false): array
@@ -66,9 +67,11 @@ final class WorkforceAccess
 
         return array_merge($base, ['crm.read'], match ($employee->role) {
             'super_admin' => ['structure.read', 'organization.manage', 'branches.manage', 'teams.manage',
-                'workforce.manage', 'governance.manage', 'governance.audit.read', 'crm.intake'],
-            'branch_admin' => ['structure.read', 'teams.manage', 'workforce.manage', 'crm.intake'],
-            'team_leader' => ['structure.read'],
+                'workforce.manage', 'governance.manage', 'governance.audit.read', 'crm.intake',
+                'crm.import', 'crm.assign', 'privacy.read', 'privacy.manage'],
+            'branch_admin' => ['structure.read', 'teams.manage', 'workforce.manage', 'crm.intake',
+                'crm.import', 'crm.assign', 'privacy.read', 'privacy.manage'],
+            'team_leader' => ['structure.read', 'crm.assign'],
             default => [],
         });
     }

@@ -4,14 +4,17 @@ namespace App\Identity;
 
 use App\Models\User;
 use App\Notifications\AccountLink;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use stdClass;
 
 final class InvitationService
 {
     // The caller holds the employee lock while issuing or replacing an invitation.
-    public function issue(stdClass $employee, User $user): void
+    // Returns the raw token so a local operator can open the activation link without a mail relay.
+    public function issue(stdClass $employee, User $user): string
     {
         abort_unless($employee->active && $user->email_verified_at === null, 409);
         $token = bin2hex(random_bytes(32));
@@ -22,23 +25,65 @@ final class InvitationService
             'accepted_at' => null,
         ]], ['employee_id']);
         $user->notify(new AccountLink($token, invitation: true));
+
+        return $token;
+    }
+
+    // Set IDENTITY_EXPOSE_INVITATION_LINKS to return the link to the inviting administrator.
+    public static function expose(string $token): ?string
+    {
+        return config('identity.expose_invitation_links') ? $token : null;
     }
 
     public function accept(string $token, string $password): void
     {
+        $this->acceptWith($token, function (User $user, bool $accepted) use ($password): void {
+            if ($accepted || $user->firebase_uid !== null) {
+                throw $this->invalidInvitation();
+            }
+            $user->forceFill(['password' => $password, 'email_verified_at' => now('UTC')])->save();
+        });
+    }
+
+    public function acceptFirebase(string $token, FirebaseIdentity $identity): User
+    {
+        return $this->acceptWith($token, function (User $user, bool $accepted) use ($identity): void {
+            if ($accepted && $user->firebase_uid === $identity->uid) {
+                return;
+            }
+            if ($accepted || $user->firebase_uid !== null || $user->email_verified_at !== null
+                || strtolower($user->email) !== $identity->email || User::where('firebase_uid', $identity->uid)->exists()) {
+                throw $this->invalidInvitation();
+            }
+            $user->forceFill(['password' => Str::random(48), 'firebase_uid' => $identity->uid,
+                'email_verified_at' => now('UTC')])->save();
+        });
+    }
+
+    private function acceptWith(string $token, \Closure $activate): User
+    {
         $digest = hash('sha256', $token);
-        DB::transaction(function () use ($digest, $password): void {
+
+        return DB::transaction(function () use ($digest, $activate): User {
             $id = DB::table('employee_invitations')->where('token_digest', $digest)->value('employee_id');
             $employee = $id ? DB::table('employees')->where('id', $id)->lockForUpdate()->first() : null;
             $invitation = $employee?->active ? DB::table('employee_invitations')
-                ->where('employee_id', $id)->where('token_digest', $digest)->whereNull('accepted_at')
-                ->where('expires_at', '>', now('UTC'))->lockForUpdate()->first() : null;
-            if ($invitation === null) {
-                throw ValidationException::withMessages(['token' => 'This invitation is invalid, expired, or already used.']);
+                ->where('employee_id', $id)->where('token_digest', $digest)->lockForUpdate()->first() : null;
+            if ($invitation === null || ($invitation->accepted_at === null && Carbon::parse($invitation->expires_at, 'UTC')->isPast())) {
+                throw $this->invalidInvitation();
             }
             $user = User::whereKey($employee->user_id)->lockForUpdate()->firstOrFail();
-            $user->forceFill(['password' => $password, 'email_verified_at' => now('UTC')])->save();
-            DB::table('employee_invitations')->where('employee_id', $id)->update(['accepted_at' => now('UTC')]);
+            $activate($user, $invitation->accepted_at !== null);
+            if ($invitation->accepted_at === null) {
+                DB::table('employee_invitations')->where('employee_id', $id)->update(['accepted_at' => now('UTC')]);
+            }
+
+            return $user;
         }, 3);
+    }
+
+    private function invalidInvitation(): ValidationException
+    {
+        return ValidationException::withMessages(['token' => 'This invitation is invalid, expired, already used, or belongs to another email address.']);
     }
 }

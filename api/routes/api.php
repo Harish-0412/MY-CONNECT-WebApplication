@@ -1,13 +1,18 @@
 <?php
 
+use App\Http\Controllers\CrmAssignmentController;
 use App\Http\Controllers\CrmCatalogController;
 use App\Http\Controllers\CrmController;
 use App\Http\Controllers\CrmImportController;
+use App\Http\Controllers\PrivacyController;
+use App\Http\Controllers\ReadinessController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemoSessionController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\GovernanceController;
 use App\Http\Controllers\IdentityController;
 use App\Http\Controllers\OrganizationController;
+use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\WorkforceStreamController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Middleware\RequireIdentitySession;
@@ -23,6 +28,9 @@ Route::prefix('v1')->group(function (): void {
     Route::delete('/session', [IdentityController::class, 'logout']);
     Route::prefix('identity')->middleware('throttle:identity')->group(function (): void {
         Route::post('/login', [IdentityController::class, 'login']);
+        Route::post('/register', [RegistrationController::class, 'store']);
+        Route::post('/firebase/session', [RegistrationController::class, 'session']);
+        Route::post('/firebase/accept-invitation', [RegistrationController::class, 'accept']);
         Route::post('/mfa/challenge', [IdentityController::class, 'challenge']);
         Route::post('/accept-invitation', [IdentityController::class, 'activate']);
         Route::post('/forgot-password', [IdentityController::class, 'requestReset']);
@@ -36,6 +44,7 @@ Route::prefix('v1')->group(function (): void {
         ->middleware(['auth:sanctum', RequireIdentitySession::class.':workforce', 'throttle:30,1']);
     Route::middleware(['auth:sanctum', 'cache.headers:no_store'])->group(function (): void {
         Route::get('/me', [WorkspaceController::class, 'me'])->middleware(RequireIdentitySession::class.':enrollment');
+        Route::get('/dashboard', DashboardController::class)->middleware(RequireIdentitySession::class.':workforce');
         Route::get('/workspace', [WorkspaceController::class, 'index'])->middleware(RequireIdentitySession::class);
         Route::get('/workspace/{employee}', [WorkspaceController::class, 'show'])->middleware(RequireIdentitySession::class);
         Route::prefix('crm')->middleware(RequireIdentitySession::class.':workforce')->controller(CrmController::class)->group(function (): void {
@@ -53,11 +62,29 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/catalog-settings', 'create');
             Route::patch('/catalog-settings/{id}', 'update');
         });
-        Route::prefix('crm/imports')->middleware(RequireIdentitySession::class.':workforce')->controller(CrmImportController::class)->group(function (): void {
-            Route::post('/', 'upload');
-            Route::get('/{id}', 'show');
-            Route::post('/{id}/preview', 'refresh');
-            Route::post('/{id}/commit', 'commit');
+        Route::prefix('crm')->middleware(RequireIdentitySession::class.':workforce')->controller(CrmImportController::class)->group(function (): void {
+            Route::get('/imports', 'index');
+            Route::post('/imports', 'store')->middleware('throttle:30,1');
+            Route::get('/imports/{id}', 'show');
+            Route::get('/imports/{id}/rows', 'rows');
+            Route::get('/imports/{id}/errors', 'errors');
+            Route::post('/imports/{id}/commit', 'commit');
+        });
+        Route::prefix('crm')->middleware(RequireIdentitySession::class.':workforce')->controller(CrmAssignmentController::class)->group(function (): void {
+            Route::get('/queues', 'queue');
+            Route::get('/assignment-owners', 'owners');
+            Route::post('/assignments', 'assign');
+            Route::post('/assignments/round-robin', 'roundRobin');
+            Route::get('/leads/{id}/assignments', 'history');
+        });
+        Route::prefix('privacy')->middleware(RequireIdentitySession::class.':workforce')->controller(PrivacyController::class)->group(function (): void {
+            Route::get('/requests', 'index');
+            Route::post('/requests', 'store');
+            Route::get('/requests/{id}', 'show');
+            Route::patch('/requests/{id}', 'transition');
+            Route::post('/requests/{id}/fulfil', 'fulfil');
+            Route::get('/contacts/{contact}/preferences', 'preferences');
+            Route::put('/contacts/{contact}/preferences', 'savePreference');
         });
         Route::prefix('organization')->middleware(RequireIdentitySession::class.':workforce')->group(function (): void {
             Route::get('/', [OrganizationController::class, 'index']);
@@ -77,6 +104,11 @@ Route::prefix('v1')->group(function (): void {
             Route::patch('/employees/{employee}', [EmployeeController::class, 'update']);
             Route::post('/employees/{employee}/deactivate', [EmployeeController::class, 'deactivate']);
             Route::post('/employees/{employee}/resend', [EmployeeController::class, 'resend'])->middleware('throttle:identity');
+        });
+        Route::prefix('readiness')->middleware(RequireIdentitySession::class.':workforce')->controller(ReadinessController::class)->group(function (): void {
+            Route::get('/', 'index');
+            Route::post('/runs', 'run')->middleware('throttle:10,1');
+            Route::post('/approvals', 'approve');
         });
         Route::prefix('governance')->middleware(RequireIdentitySession::class.':workforce')->group(function (): void {
             Route::get('/administrators', [GovernanceController::class, 'administrators']);

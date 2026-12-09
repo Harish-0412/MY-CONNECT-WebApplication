@@ -5,6 +5,7 @@ import { api, ApiError, type EmployeeDetails, type EmployeeChanges, type Role, t
 import { roleLabels } from "../lib/workspace-labels";
 import FormField from "./form-field";
 import { message } from "./identity-forms";
+import InvitationLink from "./invitation-link";
 
 const statusLabels = { invited: "Invited", active: "Active", offboarded: "Offboarded" };
 
@@ -17,6 +18,7 @@ export default function Workforce({ onSessionExpired, change }: { onSessionExpir
   const [deactivationReason, setDeactivationReason] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [invitation, setInvitation] = useState<{ name: string; token: string } | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -83,7 +85,8 @@ export default function Workforce({ onSessionExpired, change }: { onSessionExpir
   async function save(changes: EmployeeChanges, email: string) {
     await run(async () => {
       if (editing === "invite") {
-        await api.inviteEmployee({ ...changes, email });
+        const created = await api.inviteEmployee({ ...changes, email });
+        setInvitation(created.invitation_token ? { name: changes.name, token: created.invitation_token } : null);
         setNotice("Invitation queued for delivery.");
         setEditing(null);
       } else if (editing) {
@@ -114,6 +117,7 @@ export default function Workforce({ onSessionExpired, change }: { onSessionExpir
       </header>
       {error && <p className="form-feedback error" role="alert">{error}</p>}
       {notice && <p className="form-feedback" role="status">{notice}</p>}
+      {invitation && <InvitationLink name={invitation.name} token={invitation.token} />}
       {options && options.branches.length === 0 && <p className="empty-state">Add a branch and team before inviting staff.</p>}
       {options && editing && (
         <div className="employee-editor">
@@ -148,7 +152,8 @@ export default function Workforce({ onSessionExpired, change }: { onSessionExpir
               </FormField>}
               <div className="form-actions">
                 {detail.status === "invited" && <button type="button" disabled={pending} onClick={() => void run(async () => {
-                  await api.resendInvitation(detail.id);
+                  const sent = await api.resendInvitation(detail.id);
+                  setInvitation(sent.invitation_token ? { name: detail.name, token: sent.invitation_token } : null);
                   setNotice("Replacement invitation queued for delivery.");
                 })}>Resend invitation</button>}
                 {detail.status !== "offboarded" && (

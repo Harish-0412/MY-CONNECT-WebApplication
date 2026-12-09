@@ -40,6 +40,7 @@ class OrganizationWorkspaceTest extends TestCase
         'POST identity/mfa/enrollment' => [403, 403, 403, 403],
         'POST identity/mfa/confirmation' => [403, 403, 403, 403],
         'GET me' => [200, 200, 200, 200],
+        'GET dashboard' => [200, 200, 200, 200],
         'GET workspace' => [200, 200, 200, 200],
         'GET workspace/{employee}' => [404, 404, 404, 404],
         'GET crm/contacts' => [200, 200, 200, 200],
@@ -49,14 +50,28 @@ class OrganizationWorkspaceTest extends TestCase
         'GET crm/leads/{id}' => [404, 404, 404, 404],
         'PATCH crm/leads/{id}/attribution' => [404, 404, 403, 403],
         'POST crm/leads/{id}/notes' => [404, 404, 403, 403],
+        'GET crm/imports' => [200, 200, 403, 403],
+        'POST crm/imports' => [422, 422, 403, 403],
+        'GET crm/imports/{id}' => [404, 404, 403, 403],
+        'GET crm/imports/{id}/rows' => [404, 404, 403, 403],
+        'GET crm/imports/{id}/errors' => [404, 404, 403, 403],
+        'POST crm/imports/{id}/commit' => [404, 404, 403, 403],
+        'GET crm/queues' => [200, 200, 200, 403],
+        'GET crm/assignment-owners' => [422, 422, 422, 403],
+        'POST crm/assignments' => [422, 422, 422, 403],
+        'POST crm/assignments/round-robin' => [422, 422, 422, 403],
+        'GET crm/leads/{id}/assignments' => [404, 404, 404, 403],
+        'GET privacy/requests' => [200, 200, 403, 403],
+        'POST privacy/requests' => [422, 422, 403, 403],
+        'GET privacy/requests/{id}' => [404, 404, 403, 403],
+        'PATCH privacy/requests/{id}' => [422, 422, 403, 403],
+        'POST privacy/requests/{id}/fulfil' => [422, 422, 403, 403],
+        'GET privacy/contacts/{contact}/preferences' => [404, 404, 403, 403],
+        'PUT privacy/contacts/{contact}/preferences' => [422, 422, 403, 403],
         'GET crm/catalog' => [422, 422, 403, 403],
         'GET crm/catalog-settings' => [200, 200, 403, 403],
         'POST crm/catalog-settings' => [422, 422, 403, 403],
         'PATCH crm/catalog-settings/{id}' => [422, 422, 403, 403],
-        'POST crm/imports' => [422, 422, 403, 403],
-        'GET crm/imports/{id}' => [404, 404, 403, 403],
-        'POST crm/imports/{id}/preview' => [422, 422, 403, 403],
-        'POST crm/imports/{id}/commit' => [422, 422, 403, 403],
         'GET workforce/events' => [200, 200, 200, 200],
         'GET organization' => [200, 200, 200, 403],
         'PATCH organization' => [422, 403, 403, 403],
@@ -76,12 +91,16 @@ class OrganizationWorkspaceTest extends TestCase
         'POST governance/administrators/{employee}/resend' => [422, 403, 403, 403],
         'POST governance/administrators/{employee}/deactivate' => [422, 403, 403, 403],
         'GET governance/audit' => [200, 403, 403, 403],
+        'GET readiness' => [200, 403, 403, 403],
+        'POST readiness/runs' => [201, 403, 403, 403],
+        'POST readiness/approvals' => [422, 403, 403, 403],
     ];
 
     private const SESSION_ENTRY_POINTS = [
         'GET capabilities', 'POST demo/session', 'DELETE session', 'POST identity/login',
-        'POST identity/mfa/challenge', 'POST identity/accept-invitation', 'POST identity/forgot-password',
-        'POST identity/reset-password',
+        'POST identity/register', 'POST identity/mfa/challenge', 'POST identity/accept-invitation',
+        'POST identity/firebase/session', 'POST identity/firebase/accept-invitation',
+        'POST identity/forgot-password', 'POST identity/reset-password',
     ];
 
     public static function actors(): array
@@ -113,7 +132,7 @@ class OrganizationWorkspaceTest extends TestCase
         }
         foreach (self::ROUTES as $route => $statuses) {
             [$method, $path] = explode(' ', $route, 2);
-            $path = strtr($path, ['{employee}' => 'missing', '{kind}' => 'teams', '{id}' => 'missing']);
+            $path = strtr($path, ['{employee}' => 'missing', '{kind}' => 'teams', '{id}' => 'missing', '{contact}' => 'missing']);
             $response = $this->json($method, '/api/v1/'.$path);
             $this->assertSame($statuses[$column] ?? ($actor === null ? 401 : 403), $response->getStatusCode(), $route);
         }

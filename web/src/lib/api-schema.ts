@@ -327,10 +327,418 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workforce/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Subscribe to private workforce notifications
+         * @description A same-origin server-sent event stream. The ready event starts the stream. A workforce-change event contains only the event type, employee ID and UTC event time visible in the subscriber's current scope. The access-revoked event is terminal. Last-Event-ID resumes an opaque cursor for the same employee and access version.
+         */
+        get: operations["streamWorkforceEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspace/{employee}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        /** Read a visible directory member */
+        get: operations["directoryMember"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search visible branch contacts */
+        get: operations["crmContacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/contacts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a contact and its visible enquiries */
+        get: operations["crmContact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Choose an active assignee in the selected branch */
+        get: operations["crmOwners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open an enquiry for a new or existing branch contact */
+        post: operations["crmIntake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/leads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a lead and its timeline */
+        get: operations["crmLead"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/leads/{id}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Append a note to a visible lead */
+        post: operations["crmNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the visible organization hierarchy */
+        get: operations["organizationStructure"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update organization settings */
+        patch: operations["updateOrganization"];
+        trace?: never;
+    };
+    "/api/v1/organization/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["parameters"]["StructureKind"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a hierarchy item */
+        post: operations["createStructureItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["parameters"]["StructureKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Read a visible hierarchy item */
+        get: operations["structureItem"];
+        put?: never;
+        post?: never;
+        /** Remove an unused hierarchy item */
+        delete: operations["deleteStructureItem"];
+        options?: never;
+        head?: never;
+        /** Update a hierarchy item */
+        patch: operations["updateStructureItem"];
+        trace?: never;
+    };
+    "/api/v1/governance/administrators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSuperAdministrators"];
+        put?: never;
+        post: operations["inviteSuperAdministrator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/governance/administrators/{employee}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resendSuperAdministratorInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/governance/administrators/{employee}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deactivateSuperAdministrator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/governance/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPrivilegedAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CrmContact: {
+            id: string;
+            name: string;
+            branch_id: string;
+            branch: string;
+        };
+        CrmLeadSummary: {
+            id: string;
+            title: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CrmLeadEvent: {
+            id: string;
+            /** @enum {string} */
+            kind: "lead.created" | "note.added";
+            actor_name: string;
+            note: string | null;
+            /** Format: date-time */
+            occurred_at: string;
+        };
+        CrmContactProfile: {
+            id: string;
+            name: string;
+            branch_id: string;
+            branch: string;
+            leads: components["schemas"]["CrmLeadSummary"][];
+            meta: components["schemas"]["Pagination"];
+        };
+        CrmLeadProfile: {
+            id: string;
+            title: string;
+            contact_id: string;
+            contact_name: string;
+            branch: string;
+            owner: string | null;
+            timeline: components["schemas"]["CrmLeadEvent"][];
+            meta: components["schemas"]["Pagination"];
+        };
+        CrmOwner: {
+            id: string;
+            name: string;
+        };
+        CrmIntake: {
+            /** Format: uuid */
+            request_id: string;
+            title: string;
+            branch_id: string;
+            owner_id?: string | null;
+            contact_id?: string;
+            name?: string;
+            phone?: string;
+            country?: string;
+        } & (unknown | unknown);
+        CrmIntakeResult: {
+            id: string;
+            contact_id: string;
+        };
+        CrmNote: {
+            /** Format: uuid */
+            request_id: string;
+            note: string;
+        };
+        CrmNoteResult: {
+            saved: boolean;
+        };
+        /** @enum {string} */
+        StructureKind: "branches" | "departments" | "teams";
+        CreatedId: {
+            id: string;
+        };
+        StructureItem: {
+            id: string;
+            name: string;
+            revision: number;
+            branch_id?: string;
+            department_id?: string | null;
+        };
+        OrganizationStructure: {
+            organization: components["schemas"]["StructureItem"] & {
+                timezone: string;
+            };
+            branches: components["schemas"]["StructureItem"][];
+            departments: components["schemas"]["StructureItem"][];
+            teams: components["schemas"]["StructureItem"][];
+        };
+        StructureWrite: {
+            name: string;
+            reason: string;
+        };
+        OrganizationSettings: components["schemas"]["StructureWrite"] & components["schemas"]["Revision"] & {
+            /** @description IANA time zone */
+            timezone: string;
+        };
+        StructureCreate: components["schemas"]["StructureWrite"] & {
+            /** @description Required for departments and teams */
+            branch_id?: string;
+            /** @description Optional for teams */
+            department_id?: string | null;
+        };
+        StructureUpdate: components["schemas"]["StructureWrite"] & components["schemas"]["Revision"] & {
+            /** @description Teams only. Omit to retain the current department. */
+            department_id?: string | null;
+        };
+        Pagination: {
+            page: number;
+            per_page: number;
+            total: number;
+        };
+        OperatorReason: {
+            reason: string;
+        };
+        Deactivation: components["schemas"]["Revision"] & components["schemas"]["OperatorReason"];
+        SuperAdministrator: {
+            id: string;
+            name: string;
+            /** Format: email */
+            email: string;
+            revision: number;
+            /** @enum {string} */
+            status: "invited" | "mfa_pending" | "ready" | "deactivated";
+        };
+        PrivilegedAuditEntry: {
+            id: string;
+            actor_employee_id: string | null;
+            actor_role: components["schemas"]["Role"] | null;
+            action: string;
+            target_employee_id: string | null;
+            /** @enum {string} */
+            target_type: "employee" | "organization" | "branches" | "departments" | "teams";
+            target_id: string;
+            reason: string;
+            /** Format: date-time */
+            occurred_at: string;
+            scope: {
+                organization_id: string;
+                branch_id: string | null;
+                team_id: string | null;
+            };
+        };
         PasswordLinkInput: {
             token: string;
             /** Format: password */
@@ -347,6 +755,8 @@ export interface components {
             branch_id: string;
             team_id?: string | null;
             endpoint?: string | null;
+            /** @description Required when changing access scope or the call endpoint */
+            reason?: string;
         };
         ManagedEmployee: {
             id: string;
@@ -396,7 +806,7 @@ export interface components {
                 team_id: string | null;
                 team_name: string | null;
             };
-            permissions: ("workspace.read" | "directory.read" | "workforce.manage")[];
+            permissions: ("workspace.read" | "directory.read" | "structure.read" | "organization.manage" | "branches.manage" | "teams.manage" | "workforce.manage" | "governance.manage" | "governance.audit.read" | "crm.read" | "crm.intake")[];
         };
         DirectoryPage: {
             data: components["schemas"]["DirectoryMember"][];
@@ -418,7 +828,7 @@ export interface components {
         };
         ApiError: {
             /** @enum {string} */
-            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "CSRF_TOKEN_MISMATCH" | "VALIDATION_FAILED" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR";
+            code: "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "STRUCTURE_IN_USE" | "LAST_ACTIVE_SUPER_ADMIN" | "CSRF_TOKEN_MISMATCH" | "VALIDATION_FAILED" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR";
             message: string;
             fields?: {
                 [key: string]: string[];
@@ -464,6 +874,8 @@ export interface components {
         };
     };
     parameters: {
+        StructureKind: components["schemas"]["StructureKind"];
+        Page: number;
         EmployeeId: string;
         /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
         CsrfHeader: string;
@@ -992,7 +1404,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Revision"];
+                "application/json": components["schemas"]["Deactivation"];
             };
         };
         responses: {
@@ -1028,6 +1440,540 @@ export interface operations {
                 content?: never;
             };
             409: components["responses"]["Error"];
+        };
+    };
+    streamWorkforceEvents: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Last-Event-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-sent event stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    directoryMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read a visible directory member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DirectoryMember"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmContacts: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search visible branch contacts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmContact"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmContact: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read a contact and its visible enquiries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmContactProfile"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmOwners: {
+        parameters: {
+            query: {
+                page?: components["parameters"]["Page"];
+                q?: string;
+                branch_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Choose an active assignee in the selected branch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmOwner"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmIntake: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrmIntake"];
+            };
+        };
+        responses: {
+            /** @description Open an enquiry for a new or existing branch contact */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmIntakeResult"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmLead: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read a lead and its timeline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmLeadProfile"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrmNote"];
+            };
+        };
+        responses: {
+            /** @description Append a note to a visible lead */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmNoteResult"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    organizationStructure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the visible organization hierarchy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrganizationStructure"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateOrganization: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationSettings"];
+            };
+        };
+        responses: {
+            /** @description Update organization settings */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createStructureItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                kind: components["parameters"]["StructureKind"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StructureCreate"];
+            };
+        };
+        responses: {
+            /** @description Create a hierarchy item */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatedId"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    structureItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["parameters"]["StructureKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read a visible hierarchy item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StructureItem"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteStructureItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                kind: components["parameters"]["StructureKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Deactivation"];
+            };
+        };
+        responses: {
+            /** @description Remove an unused hierarchy item */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateStructureItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                kind: components["parameters"]["StructureKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StructureUpdate"];
+            };
+        };
+        responses: {
+            /** @description Update a hierarchy item */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listSuperAdministrators: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Super Admins in the current organization */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SuperAdministrator"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    inviteSuperAdministrator: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperatorReason"] & {
+                    name: string;
+                    /** Format: email */
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A separate administrator was invited to the current organization */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            id: string;
+                        };
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    resendSuperAdministratorInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperatorReason"];
+            };
+        };
+        responses: {
+            /** @description Replacement invitation queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deactivateSuperAdministrator: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                employee: components["parameters"]["EmployeeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Deactivation"];
+            };
+        };
+        responses: {
+            /** @description Super Admin deactivated and access revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listPrivilegedAudit: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                target_employee_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Privileged audit records for Super Admins in the current organization */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PrivilegedAuditEntry"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
         };
     };
 }

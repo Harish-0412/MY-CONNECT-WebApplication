@@ -16,7 +16,8 @@ final class RequireIdentitySession
     {
         $user = $request->user();
         abort_unless($request->hasSession() && $user, 401);
-        if ($request->session()->get('identity.version') !== $user->session_version) {
+        if ($request->session()->get('identity.version') !== $user->session_version
+            || $this->identity->revoked($request->session()->getId())) {
             $this->identity->signOut($request);
             abort(401);
         }

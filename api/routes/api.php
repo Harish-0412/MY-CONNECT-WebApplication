@@ -1,8 +1,12 @@
 <?php
 
+use App\Http\Controllers\CrmController;
 use App\Http\Controllers\DemoSessionController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\GovernanceController;
 use App\Http\Controllers\IdentityController;
+use App\Http\Controllers\OrganizationController;
+use App\Http\Controllers\WorkforceStreamController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Middleware\RequireIdentitySession;
 use Illuminate\Support\Facades\Route;
@@ -26,9 +30,30 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/mfa/confirmation', [IdentityController::class, 'confirmEnrollment']);
         });
     });
+    Route::get('/workforce/events', WorkforceStreamController::class)
+        ->middleware(['auth:sanctum', RequireIdentitySession::class.':workforce', 'throttle:30,1']);
     Route::middleware(['auth:sanctum', 'cache.headers:no_store'])->group(function (): void {
         Route::get('/me', [WorkspaceController::class, 'me'])->middleware(RequireIdentitySession::class.':enrollment');
         Route::get('/workspace', [WorkspaceController::class, 'index'])->middleware(RequireIdentitySession::class);
+        Route::get('/workspace/{employee}', [WorkspaceController::class, 'show'])->middleware(RequireIdentitySession::class);
+        Route::prefix('crm')->middleware(RequireIdentitySession::class.':workforce')->controller(CrmController::class)->group(function (): void {
+            Route::get('/contacts', 'contacts');
+            Route::get('/contacts/{id}', 'contact');
+            Route::get('/owners', 'owners');
+            Route::post('/leads', 'intake');
+            Route::get('/leads/{id}', 'lead');
+            Route::post('/leads/{id}/notes', 'note');
+        });
+        Route::prefix('organization')->middleware(RequireIdentitySession::class.':workforce')->group(function (): void {
+            Route::get('/', [OrganizationController::class, 'index']);
+            Route::patch('/', [OrganizationController::class, 'settings']);
+            Route::controller(OrganizationController::class)->where(['kind' => 'branches|departments|teams'])->group(function (): void {
+                Route::post('/{kind}', 'create');
+                Route::get('/{kind}/{id}', 'show');
+                Route::patch('/{kind}/{id}', 'update');
+                Route::delete('/{kind}/{id}', 'remove');
+            });
+        });
         Route::prefix('workforce')->middleware(RequireIdentitySession::class.':workforce')->group(function (): void {
             Route::get('/options', [EmployeeController::class, 'options']);
             Route::get('/employees', [EmployeeController::class, 'index']);
@@ -37,6 +62,13 @@ Route::prefix('v1')->group(function (): void {
             Route::patch('/employees/{employee}', [EmployeeController::class, 'update']);
             Route::post('/employees/{employee}/deactivate', [EmployeeController::class, 'deactivate']);
             Route::post('/employees/{employee}/resend', [EmployeeController::class, 'resend'])->middleware('throttle:identity');
+        });
+        Route::prefix('governance')->middleware(RequireIdentitySession::class.':workforce')->group(function (): void {
+            Route::get('/administrators', [GovernanceController::class, 'administrators']);
+            Route::post('/administrators', [GovernanceController::class, 'invite'])->middleware('throttle:identity');
+            Route::post('/administrators/{employee}/resend', [GovernanceController::class, 'resend'])->middleware('throttle:identity');
+            Route::post('/administrators/{employee}/deactivate', [GovernanceController::class, 'deactivate']);
+            Route::get('/audit', [GovernanceController::class, 'audit']);
         });
     });
 });

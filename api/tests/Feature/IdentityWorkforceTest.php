@@ -57,7 +57,7 @@ class IdentityWorkforceTest extends TestCase
         $this->assertSame('76115', $employee->extension);
         $this->assertNotSame($data['endpoint'], $employee->endpoint);
         $this->assertSame($data['endpoint'], Crypt::decryptString($employee->endpoint));
-        $service->deactivate($manager, $id, 1);
+        $service->deactivate($manager, $id, 1, 'Closing the temporary placement');
         $this->assertNotNull(DB::table('extension_reservations')->where('extension', '76115')->value('retired_at'));
         $this->assertNotNull(DB::table('employee_memberships')->where('employee_id', $id)->value('ended_at'));
         $next = $service->invite($manager, $data + ['email' => Str::lower(Str::random(12)).'@workspace.test']);

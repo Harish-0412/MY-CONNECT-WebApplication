@@ -21,11 +21,8 @@ final class EmployeeController
     public function options(Request $request): JsonResponse
     {
         $actor = $this->manager($request);
-        $branches = DB::table('branches')->where('organization_id', $actor->organization_id)
-            ->when($actor->branch_id, fn ($query, $branch) => $query->where('id', $branch))
-            ->orderBy('name')->get(['id', 'name']);
-        $teams = DB::table('teams')->whereIn('branch_id', $branches->pluck('id'))
-            ->orderBy('name')->get(['id', 'branch_id', 'name']);
+        $branches = $this->access->branches($actor)->orderBy('name')->get(['id', 'name']);
+        $teams = $this->access->teams($actor)->orderBy('name')->get(['id', 'branch_id', 'name']);
 
         $roles = $this->access->manageableRoles($actor);
 
@@ -97,8 +94,10 @@ final class EmployeeController
     public function deactivate(Request $request, string $employee): Response
     {
         $this->manager($request);
-        $input = $request->validate(['revision' => ['required', 'integer', 'min:1']]);
-        $this->employees->deactivate($request->user(), $employee, $input['revision']);
+        $input = $request->validate([
+            'revision' => ['required', 'integer', 'min:1'], 'reason' => ['required', 'string', 'max:500'],
+        ]);
+        $this->employees->deactivate($request->user(), $employee, $input['revision'], $input['reason']);
 
         return response()->noContent();
     }
@@ -113,10 +112,7 @@ final class EmployeeController
 
     private function manager(Request $request): stdClass
     {
-        $actor = $request->attributes->get('workforce.employee');
-        abort_unless($this->access->manageableRoles($actor) !== [], 403);
-
-        return $actor;
+        return $this->access->authorize($request->attributes->get('workforce.employee'), 'workforce.manage');
     }
 
     private function input(Request $request, bool $invite = false): array
@@ -127,7 +123,9 @@ final class EmployeeController
             'branch_id' => ['required', 'string', 'max:48'],
             'team_id' => ['nullable', 'string', 'max:48'],
             'endpoint' => ['nullable', 'string', 'max:150', 'regex:/\A(?:\+[1-9][0-9]{6,14}|sip:[A-Za-z0-9._+%-]+@[A-Za-z0-9.-]+(?::[0-9]{1,5})?)\z/'],
-            ...($invite ? ['email' => ['required', 'email', 'max:254']] : ['revision' => ['required', 'integer', 'min:1']]),
+            ...($invite ? ['email' => ['required', 'email', 'max:254']] : [
+                'revision' => ['required', 'integer', 'min:1'], 'reason' => ['nullable', 'string', 'max:500'],
+            ]),
         ]);
     }
 

@@ -27,7 +27,9 @@ docker compose exec --user www-data api php artisan workforce:resend "admin@your
 | Session and authentication | Configure APP_URL, the matching Sanctum domain, SESSION_LIFETIME, IDENTITY_ATTEMPTS_PER_MINUTE, and IDENTITY_CHALLENGE_MINUTES for the deployment. HTTPS staging sets a Secure, HttpOnly session cookie. Password reset, membership scope changes and deactivation invalidate the affected account’s earlier sessions at the API. |
 | Account links | Set IDENTITY_INVITATION_MINUTES, IDENTITY_RESET_MINUTES, IDENTITY_RESET_THROTTLE_SECONDS, and IDENTITY_MIN_PASSWORD_LENGTH through environment configuration. Invitation digests and password reset tokens are stored separately from the links sent to users. |
 | Employee roles and extensions | Branch Admins manage Team Leaders and Employees within their own branch. Super Admins manage those roles and Branch Admins across their organization. Set WORKFORCE_EXTENSION_START and WORKFORCE_EXTENSION_END for new allocations. Extension reservations and dated memberships persist across deactivation. Existing extensions are backfilled by the migration. |
-| Cross-phase handoff | The workload events and private-channel delivery protections in T1-05 can use the stable employee ID, persisted membership history, and versioned account sessions. |
+| Cross-phase handoff | Scope changes and offboarding append a durable workforce event and invalidate protected streams. The governance API manages the second Super Admin and the scoped audit trail. |
+
+See the [revocation and governance runbook](revocation-governance.md) for channel behavior, administrator provisioning, and verification.
 
 ## Verify a deployed build
 

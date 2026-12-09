@@ -8,6 +8,17 @@ export type Role = components["schemas"]["Role"];
 export type EmployeeChanges = components["schemas"]["EmployeeChanges"];
 export type ManagedEmployee = components["schemas"]["ManagedEmployee"];
 export type WorkforceOptions = components["schemas"]["WorkforceOptions"];
+export type Structure = components["schemas"]["OrganizationStructure"];
+export type StructureItem = components["schemas"]["StructureItem"];
+export type StructureKind = components["schemas"]["StructureKind"];
+export type Administrator = components["schemas"]["SuperAdministrator"];
+export type Pagination = components["schemas"]["Pagination"];
+export type PageResult<T> = { data: T[]; meta: Pagination };
+export type AuditEntry = components["schemas"]["PrivilegedAuditEntry"];
+export type CrmContact = components["schemas"]["CrmContact"];
+export type CrmContactProfile = components["schemas"]["CrmContactProfile"];
+export type CrmLeadProfile = components["schemas"]["CrmLeadProfile"];
+export type CrmIntake = components["schemas"]["CrmIntake"];
 
 type OpenSession = operations["openDemoSession"]["requestBody"]["content"]["application/json"];
 type Capabilities = operations["capabilities"]["responses"][200]["content"]["application/json"];
@@ -65,8 +76,61 @@ async function mutate<T>(path: string, body?: unknown, method = "POST"): Promise
 const identityPath = "/api/v1/identity/";
 const workforcePath = "/api/v1/workforce/";
 const employeePath = (id: string) => workforcePath + "employees/" + encodeURIComponent(id);
+const organizationPath = "/api/v1/organization";
+const governancePath = "/api/v1/governance/";
+const administratorPath = (id: string) => governancePath + "administrators/" + encodeURIComponent(id);
 
 export const api = {
+  contacts(page: number, q: string) {
+    return request<PageResult<CrmContact>>("/api/v1/crm/contacts?" + new URLSearchParams({ page: String(page), q }));
+  },
+  async contact(id: string, page: number) {
+    return (await request<{ data: CrmContactProfile }>("/api/v1/crm/contacts/" + encodeURIComponent(id) + "?page=" + page)).data;
+  },
+  async lead(id: string, page: number) {
+    return (await request<{ data: CrmLeadProfile }>("/api/v1/crm/leads/" + encodeURIComponent(id) + "?page=" + page)).data;
+  },
+  owners(branch: string, page: number, q: string) {
+    return request<PageResult<components["schemas"]["CrmOwner"]>>("/api/v1/crm/owners?" + new URLSearchParams({ branch_id: branch, page: String(page), q }));
+  },
+  async intake(payload: CrmIntake) {
+    return (await mutate<{ data: Data<"crmIntake", 201> }>("/api/v1/crm/leads", payload)).data;
+  },
+  addLeadNote(id: string, payload: Body<"crmNote">) {
+    return mutate<{ data: Data<"crmNote"> }>("/api/v1/crm/leads/" + encodeURIComponent(id) + "/notes", payload);
+  },
+  async structure() {
+    return (await request<{ data: Structure }>(organizationPath)).data;
+  },
+  updateOrganization(payload: Body<"updateOrganization">) {
+    return mutate<void>(organizationPath, payload, "PATCH");
+  },
+  createItem(kind: StructureKind, payload: Body<"createStructureItem">) {
+    return mutate<{ data: { id: string } }>(organizationPath + "/" + kind, payload);
+  },
+  updateItem(kind: StructureKind, id: string, payload: Body<"updateStructureItem">) {
+    return mutate<void>(organizationPath + "/" + kind + "/" + encodeURIComponent(id), payload, "PATCH");
+  },
+  deleteItem(kind: StructureKind, id: string, payload: Body<"deleteStructureItem">) {
+    return mutate<void>(organizationPath + "/" + kind + "/" + encodeURIComponent(id), payload, "DELETE");
+  },
+  administrators(page = 1) {
+    return request<PageResult<Administrator>>(governancePath + "administrators?page=" + page);
+  },
+  inviteAdministrator(payload: Body<"inviteSuperAdministrator">) {
+    return mutate<{ data: { id: string } }>(governancePath + "administrators", payload);
+  },
+  resendAdministrator(id: string, reason: string) {
+    return mutate<void>(administratorPath(id) + "/resend", { reason });
+  },
+  deactivateAdministrator(id: string, payload: Body<"deactivateSuperAdministrator">) {
+    return mutate<void>(administratorPath(id) + "/deactivate", payload);
+  },
+  audit(page = 1, employee = "") {
+    const query = new URLSearchParams({ page: String(page) });
+    if (employee) query.set("target_employee_id", employee);
+    return request<PageResult<AuditEntry>>(governancePath + "audit?" + query);
+  },
   async capabilities() {
     return (await request<Capabilities>("/api/v1/capabilities")).data;
   },
@@ -121,8 +185,8 @@ export const api = {
   updateEmployee(id: string, payload: Body<"updateEmployee">) {
     return mutate<void>(employeePath(id), payload, "PATCH");
   },
-  deactivateEmployee(id: string, revision: number) {
-    return mutate<void>(employeePath(id) + "/deactivate", { revision });
+  deactivateEmployee(id: string, revision: number, reason: string) {
+    return mutate<void>(employeePath(id) + "/deactivate", { revision, reason });
   },
   resendInvitation(id: string) {
     return mutate<void>(employeePath(id) + "/resend");

@@ -270,7 +270,10 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
       team_id: setup.team_id, endpoint: "+12025550154",
     }, "PATCH");
     expect(changedName.status()).toBe(204);
+    const staleSave = managerPage.waitForResponse((response) =>
+      response.url().endsWith("/workforce/employees/" + employee.id) && response.request().method() === "PATCH");
     await managerPage.getByRole("button", { name: "Save changes" }).click();
+    expect((await staleSave).status()).toBe(409);
     await expect(managerPage.getByRole("main").getByRole("alert")).toContainText("Review the current record");
     await expect(managerPage.getByLabel("Full name")).toHaveValue(currentName);
     await managerPage.getByLabel("Team", { exact: true }).selectOption(move.team_id);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState, type FormEvent } from "react";
-import { api, type CrmContact } from "../lib/api";
+import { api, type CrmAttribution, type CrmCatalogItem, type CrmContact, type CrmEffectiveCatalog, type CrmLeadProfile } from "../lib/api";
 import { Feedback, PageControls, usePanel } from "./management-panel";
 
 type Props = { manage: boolean; onSessionExpired: () => void };
@@ -71,9 +71,14 @@ function LeadProfile({ id, manage, onSessionExpired }: Props & { id: string }) {
   return <section className="directory management-body" aria-label="Lead profile">
     <a href="#customers">Back to customers</a><Feedback error={panel.error} notice={panel.notice} />
     {lead && <><h2>{lead.title}</h2><p><a href={contactLink(lead.contact_id)}>{lead.contact_name}</a> · {lead.branch}</p>
-      <p>Assigned to {lead.owner ?? "branch intake"}</p><h3>Timeline</h3>
-      <ol>{lead.timeline.map((entry) => <li key={entry.id}><strong>{entry.kind === "lead.created" ? "Enquiry opened" : "Note added"}</strong>
+      <p>Assigned to {lead.owner ?? "branch intake"}</p>
+      <Attribution value={lead.attribution} />
+      {manage && <LeadCatalogUpdate key={lead.catalog_revision} lead={lead} onSessionExpired={onSessionExpired}
+        refresh={() => { setPage(1); panel.refresh(); }} />}
+      <h3>Timeline</h3>
+      <ol>{lead.timeline.map((entry) => <li key={entry.id}><strong>{entry.kind === "lead.created" ? "Enquiry opened" : entry.kind === "note.added" ? "Note added" : "Lead updated"}</strong>
         {" · "}{entry.actor_name} · <time dateTime={entry.occurred_at}>{new Date(entry.occurred_at).toLocaleString()}</time>
+        <Attribution value={entry.attribution} />
         {entry.note && <p>{entry.note}</p>}</li>)}</ol>
       <PageControls meta={lead.meta} change={setPage} label="Timeline pages" />
       {manage && <form onSubmit={addNote}><label>Timeline note<textarea name="note" maxLength={2000} required /></label>
@@ -86,13 +91,26 @@ function Intake({ contact, onSessionExpired, cancel }: { contact?: CrmContact; o
   const [branch, setBranch] = useState(contact?.branch_id ?? "");
   const [requestId] = useState(() => crypto.randomUUID());
   const selectedBranch = branch || options.data?.branches[0]?.id || "";
+  const loadCatalog = useCallback(async () => selectedBranch ? { branch: selectedBranch, catalog: await api.crmCatalog(selectedBranch) } : null, [selectedBranch]);
+  const catalog = usePanel(loadCatalog, onSessionExpired);
+  const activeCatalog = catalog.data?.branch === selectedBranch ? catalog.data.catalog : null;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (key: string) => String(form.get(key) ?? "").trim();
-    await options.run(async () => {
+    if (!activeCatalog) return;
+    const entries = activeCatalog.items.filter((item) => item.kind === "field").flatMap<[string, string | number | boolean]>((field) => {
+      const value = text("field-" + field.id);
+      if (value === "") return [];
+      if (field.options.type === "boolean") return [[field.id, value === "true"]];
+      if (field.options.type === "integer" || field.options.type === "number") return [[field.id, Number(value)]];
+      return [[field.id, value]];
+    });
+    await catalog.run(async () => {
       const created = await api.intake({ request_id: requestId, branch_id: selectedBranch, title: text("title"),
-        owner_id: text("owner") || null, ...(contact ? { contact_id: contact.id } : {
+        owner_id: text("owner") || null, catalog_version: activeCatalog.version, stage_id: text("stage_id") || undefined,
+        source_id: text("source_id") || undefined, campaign_id: text("campaign_id") || undefined,
+        custom_fields: Object.fromEntries(entries), ...(contact ? { contact_id: contact.id } : {
           name: text("name"), phone: text("phone"), country: text("country").toUpperCase(),
         }) });
       window.location.hash = leadLink(created.id);
@@ -100,8 +118,8 @@ function Intake({ contact, onSessionExpired, cancel }: { contact?: CrmContact; o
   }
   return <section className="directory management-body" aria-labelledby="intake-title">
     <a href="#customers">Back to customers</a><h2 id="intake-title">{contact ? "New enquiry for " + contact.name : "New customer enquiry"}</h2>
-    <Feedback error={options.error} notice="" />
-    {options.data && (selectedBranch ? <form onSubmit={submit}><fieldset className="workforce-fields" disabled={options.busy}>
+    <Feedback error={options.error || catalog.error} notice="" />
+    {options.data && (selectedBranch ? <form onSubmit={submit}><fieldset className="workforce-fields" disabled={catalog.busy}>
       {contact ? <p>{contact.branch}</p> : <>
         <label htmlFor="crm-branch">Branch</label><select id="crm-branch" value={selectedBranch} onChange={(event) => setBranch(event.target.value)}>
           {options.data.branches.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select>
@@ -111,10 +129,89 @@ function Intake({ contact, onSessionExpired, cancel }: { contact?: CrmContact; o
       </>}
       <label>Enquiry title<input name="title" required maxLength={180} /></label>
       <OwnerPicker key={selectedBranch} branch={selectedBranch} onSessionExpired={onSessionExpired} />
-      <div className="form-actions"><button className="primary">Open enquiry</button>
+      {activeCatalog && <IntakeCatalog key={selectedBranch + activeCatalog.version} catalog={activeCatalog} />}
+      <div className="form-actions"><button className="primary" disabled={!activeCatalog}>Open enquiry</button>
         {cancel && <button type="button" onClick={cancel}>Cancel</button>}</div>
     </fieldset></form> : <p>Create a branch before opening an enquiry.</p>)}
   </section>;
+}
+
+function Attribution({ value }: { value: CrmAttribution | null }) {
+  if (!value) return null;
+  const rows = [
+    ["Stage at intake", value.initial_stage?.label], ["Stage", value.stage?.label], ["Source", value.source?.label],
+    ["Campaign", value.campaign?.label], ["Disposition", value.disposition?.label],
+    ...(value.custom_fields ?? []).map((field) => [field.label, typeof field.value === "boolean" ? (field.value ? "Yes" : "No") : field.value]),
+  ].filter(([, label]) => label !== undefined);
+  return rows.length ? <dl>{rows.map(([key, label], index) => <div key={index}><dt>{key}</dt><dd>{label}</dd></div>)}</dl> : null;
+}
+
+function CatalogSelect({ title, name, items, required = false }: {
+  title: string; name: string; items: CrmCatalogItem[]; required?: boolean;
+}) {
+  if (!items.length) return null;
+  return <label>{title}<select name={name} required={required} defaultValue={required && items.length === 1 ? items[0].id : ""}>
+    <option value="">{required ? "Select an option" : "None"}</option>
+    {items.map((item) => <option key={item.id} value={item.id}>{item.label} ({item.branch_id ? "Branch" : "Organization"})</option>)}
+  </select></label>;
+}
+
+function IntakeCatalog({ catalog }: { catalog: CrmEffectiveCatalog }) {
+  const items = catalog.items;
+  return <>
+    <CatalogSelect title="Initial stage" name="stage_id" required items={items.filter((item) => item.kind === "stage" && item.options.initial)} />
+    <CatalogSelect title="Lead source" name="source_id" items={items.filter((item) => item.kind === "source")} />
+    <CatalogSelect title="Campaign" name="campaign_id" items={items.filter((item) => item.kind === "campaign")} />
+    {items.filter((item) => item.kind === "field").map((item) => <label key={item.id}>{item.label} ({item.branch_id ? "Branch" : "Organization"})<FieldValue field={item} /></label>)}
+  </>;
+}
+
+function FieldValue({ field }: { field: CrmCatalogItem }) {
+  const { type, choices, required } = field.options;
+  const name = "field-" + field.id;
+  if (type === "choice" || type === "boolean") {
+    return <select name={name} required={required}><option value="">Select an option</option>
+      {type === "choice" ? choices?.map((choice) => <option key={choice}>{choice}</option>)
+        : <><option value="true">Yes</option><option value="false">No</option></>}
+    </select>;
+  }
+  if (type === "integer" || type === "number") {
+    return <input name={name} type="number" step={type === "integer" ? 1 : "any"} required={required} />;
+  }
+  return <input name={name} type={type === "date" ? "date" : "text"} maxLength={2000} required={required} />;
+}
+
+function LeadCatalogUpdate({ lead, onSessionExpired, refresh }: {
+  lead: CrmLeadProfile; onSessionExpired: () => void; refresh: () => void;
+}) {
+  const current = lead.attribution?.stage?.id;
+  const load = useCallback(() => api.crmCatalog(lead.branch_id, current), [lead.branch_id, current]);
+  const catalog = usePanel(load, onSessionExpired);
+  const active = catalog.data?.items ?? [];
+  const dispositions = active.filter((item) => item.kind === "disposition");
+  const stages = active.filter((item) => catalog.data?.stage_targets.includes(item.id));
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const stage = String(form.get("stage_id") ?? "");
+    const disposition = String(form.get("disposition_id") ?? "");
+    if (!stage && !disposition) return;
+    void catalog.run(() => api.changeAttribution(lead.id, { revision: lead.catalog_revision, catalog_version: catalog.data?.version,
+      stage_id: stage || undefined, disposition_id: disposition || undefined, note: String(form.get("note") ?? "") }),
+    "", refresh);
+  }
+  return <>
+    <Feedback error={catalog.error} notice="" />
+    {(stages.length > 0 || dispositions.length > 0) && <form key={catalog.data?.version} onSubmit={submit}>
+      <fieldset className="workforce-fields" disabled={catalog.busy}>
+        <legend>Update lead</legend>
+        <CatalogSelect title="Move to stage" name="stage_id" items={stages} />
+        <CatalogSelect title="Record disposition" name="disposition_id" items={dispositions} />
+        {dispositions.length > 0 && <label>Update note<textarea name="note" maxLength={2000} /></label>}
+        <button>Save lead update</button>
+      </fieldset>
+    </form>}
+  </>;
 }
 
 function OwnerPicker({ branch, onSessionExpired }: { branch: string; onSessionExpired: () => void }) {

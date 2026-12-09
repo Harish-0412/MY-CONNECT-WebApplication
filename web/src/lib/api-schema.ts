@@ -366,6 +366,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/crm/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["crmCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/catalog-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["crmCatalogSettings"];
+        put?: never;
+        post: operations["crmCreateCatalogItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/catalog-settings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["crmUpdateCatalogItem"];
+        trace?: never;
+    };
+    "/api/v1/crm/leads/{id}/attribution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["crmChangeAttribution"];
+        trace?: never;
+    };
+    "/api/v1/crm/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["crmUploadImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["crmImportPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/imports/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["crmRefreshImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/imports/{id}/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["crmCommitImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/crm/contacts": {
         parameters: {
             query?: never;
@@ -611,10 +739,127 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        /** @enum {string} */
+        CrmCatalogKind: "stage" | "disposition" | "field" | "campaign" | "source";
+        CrmCatalogOptions: {
+            initial?: boolean;
+            next?: string[];
+            note_required?: boolean;
+            required?: boolean;
+            /** @enum {string} */
+            type?: "text" | "integer" | "number" | "boolean" | "date" | "choice";
+            choices?: string[];
+        };
+        CrmCatalogItem: {
+            id: string;
+            kind: components["schemas"]["CrmCatalogKind"];
+            label: string;
+            branch_id: string | null;
+            archived: boolean;
+            revision: number;
+            options: components["schemas"]["CrmCatalogOptions"];
+        };
+        CrmEffectiveCatalog: {
+            version: string;
+            items: components["schemas"]["CrmCatalogItem"][];
+            stage_targets: string[];
+        };
+        CrmCatalogCreate: {
+            kind: components["schemas"]["CrmCatalogKind"];
+            label: string;
+            branch_id?: string | null;
+            options: components["schemas"]["CrmCatalogOptions"];
+        };
+        CrmCatalogUpdate: {
+            revision: number;
+            label: string;
+            archived: boolean;
+            options: components["schemas"]["CrmCatalogOptions"];
+        };
+        CrmAttributionChange: {
+            revision: number;
+            catalog_version?: string;
+            stage_id?: string;
+            disposition_id?: string;
+            note?: string;
+        };
+        CrmAttribution: {
+            stage?: components["schemas"]["CrmCatalogItem"] | null;
+            initial_stage?: components["schemas"]["CrmCatalogItem"] | null;
+            disposition?: components["schemas"]["CrmCatalogItem"] | null;
+            source?: components["schemas"]["CrmCatalogItem"] | null;
+            campaign?: components["schemas"]["CrmCatalogItem"] | null;
+            custom_fields?: components["schemas"]["CrmFieldSnapshot"][];
+        };
+        CrmFieldSnapshot: components["schemas"]["CrmCatalogItem"] & {
+            value: string | number | boolean;
+        };
+        CrmImportBatch: {
+            id: string;
+            branch_id: string;
+            revision: number;
+            /** @enum {string} */
+            status: "queued" | "ready" | "failed" | "committed";
+            catalog_version: string | null;
+            error: string | null;
+            /** Format: date-time */
+            expires_at: string;
+            rows: components["schemas"]["CrmImportRow"][];
+            meta: components["schemas"]["Pagination"];
+            result: components["schemas"]["CrmImportResult"] | null;
+        };
+        CrmImportRow: {
+            number: number;
+            title: string | null;
+            /** @enum {string} */
+            status: "ready" | "invalid" | "duplicate" | "review" | "conflict";
+            errors: {
+                [key: string]: string[];
+            };
+            candidates: components["schemas"]["CrmImportContact"][];
+            earlier_rows: number[];
+        };
+        CrmImportContact: {
+            id: string;
+            name: string;
+        };
+        CrmImportedLead: {
+            id: string;
+            row: number;
+            contact_id: string;
+        };
+        CrmImportResult: {
+            created: number;
+            duplicates: number;
+            invalid: number;
+            skipped: number;
+            leads: components["schemas"]["CrmImportedLead"][];
+        };
+        CrmImportDecision: {
+            row: number;
+            /** @enum {string} */
+            action: "create" | "use_contact" | "reuse_row" | "skip";
+            contact_id?: string;
+            contact_row?: number;
+        };
+        CrmImportCommit: {
+            revision: number;
+            decisions?: components["schemas"]["CrmImportDecision"][];
+        };
+        CrmImportUpload: {
+            branch_id: string;
+            /** Format: uuid */
+            request_id: string;
+            /** Format: binary */
+            file: string;
+            /** @description JSON object mapping catalog or CRM fields to source column headers */
+            columns?: string;
+        };
         CrmLeadEvent: {
             id: string;
             /** @enum {string} */
-            kind: "lead.created" | "note.added";
+            kind: "lead.created" | "note.added" | "lead.attribution_changed";
+            attribution: components["schemas"]["CrmAttribution"] | null;
             actor_name: string;
             note: string | null;
             /** Format: date-time */
@@ -634,6 +879,9 @@ export interface components {
             contact_id: string;
             contact_name: string;
             branch: string;
+            branch_id: string;
+            catalog_revision: number;
+            attribution: components["schemas"]["CrmAttribution"] | null;
             owner: string | null;
             timeline: components["schemas"]["CrmLeadEvent"][];
             meta: components["schemas"]["Pagination"];
@@ -652,6 +900,13 @@ export interface components {
             name?: string;
             phone?: string;
             country?: string;
+            stage_id?: string;
+            source_id?: string;
+            campaign_id?: string;
+            catalog_version?: string;
+            custom_fields?: {
+                [key: string]: string | number | boolean;
+            };
         } & (unknown | unknown);
         CrmIntakeResult: {
             id: string;
@@ -1485,6 +1740,272 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["DirectoryMember"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmCatalog: {
+        parameters: {
+            query: {
+                branch_id: string;
+                from_stage_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmEffectiveCatalog"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmCatalogSettings: {
+        parameters: {
+            query?: {
+                branch_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmCatalogItem"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmCreateCatalogItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrmCatalogCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatedId"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmUpdateCatalogItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrmCatalogUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmNoteResult"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmChangeAttribution: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrmAttributionChange"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmNoteResult"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmUploadImport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CrmImportUpload"];
+            };
+        };
+        responses: {
+            /** @description Import staged and queued */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatedId"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmImportPreview: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmImportBatch"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmRefreshImport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Revision"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CreatedId"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmCommitImport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrmImportCommit"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmImportResult"];
                     };
                 };
             };

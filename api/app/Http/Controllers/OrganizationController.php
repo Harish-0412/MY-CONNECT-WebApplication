@@ -103,7 +103,7 @@ final class OrganizationController
             $input = $request->validate(['revision' => ['required', 'integer', 'min:1'], 'reason' => ['required', 'string', 'max:500']]);
             $this->checkRevision($row, $input);
             $references = match ($kind) {
-                'branches' => ['branch_id', ['teams', 'departments', 'employees', 'employee_memberships', 'fixture_customers', 'crm_contacts']],
+                'branches' => ['branch_id', ['teams', 'departments', 'employees', 'employee_memberships', 'fixture_customers', 'crm_contacts', 'crm_catalog', 'crm_imports']],
                 'departments' => ['department_id', ['teams']],
                 'teams' => ['team_id', ['employees', 'employee_memberships', 'crm_leads']],
             };

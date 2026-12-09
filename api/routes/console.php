@@ -1,6 +1,7 @@
 <?php
 
 use App\Crm\ContactPhones;
+use App\Crm\LeadImports;
 use App\Jobs\InfrastructureProbe;
 use App\Telephony\FakeProvider;
 use Illuminate\Support\Facades\Artisan;
@@ -19,6 +20,8 @@ Artisan::command('crm:reindex-phones {organization}', function (ContactPhones $p
 
 Schedule::call(fn () => Cache::put('phase0:scheduler', now()->toIso8601String(), now()->addMinutes(3)))
     ->name('phase0-scheduler-heartbeat')->everyMinute();
+
+Schedule::call(fn () => app(LeadImports::class)->purge())->name('crm-expire-import-files')->hourly()->withoutOverlapping();
 
 Artisan::command('phase0:check', function (): int {
     DB::select('select 1');

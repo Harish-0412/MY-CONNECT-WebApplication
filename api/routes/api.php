@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\CrmCatalogController;
 use App\Http\Controllers\CrmController;
+use App\Http\Controllers\CrmImportController;
 use App\Http\Controllers\DemoSessionController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\GovernanceController;
@@ -42,7 +44,20 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/owners', 'owners');
             Route::post('/leads', 'intake');
             Route::get('/leads/{id}', 'lead');
+            Route::patch('/leads/{id}/attribution', 'changeAttribution');
             Route::post('/leads/{id}/notes', 'note');
+        });
+        Route::prefix('crm')->middleware(RequireIdentitySession::class.':workforce')->controller(CrmCatalogController::class)->group(function (): void {
+            Route::get('/catalog', 'effective');
+            Route::get('/catalog-settings', 'settings');
+            Route::post('/catalog-settings', 'create');
+            Route::patch('/catalog-settings/{id}', 'update');
+        });
+        Route::prefix('crm/imports')->middleware(RequireIdentitySession::class.':workforce')->controller(CrmImportController::class)->group(function (): void {
+            Route::post('/', 'upload');
+            Route::get('/{id}', 'show');
+            Route::post('/{id}/preview', 'refresh');
+            Route::post('/{id}/commit', 'commit');
         });
         Route::prefix('organization')->middleware(RequireIdentitySession::class.':workforce')->group(function (): void {
             Route::get('/', [OrganizationController::class, 'index']);

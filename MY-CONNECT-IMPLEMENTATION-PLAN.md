@@ -126,6 +126,8 @@ Publish `pass`, `failed`, or `waiting on provider` for each result. Build Tier 1
 
 ### Dedupe, assignment, and privacy rules
 
+The import handoff defines branch-local contact decisions, batch retry behavior, catalog scope, and validation for preview and commit. [CRM import rules](docs/crm-import-rules.md)
+
 1. **Keep import behavior branch-local.** Detect duplicates inside the submitted file and within accessible branch records with the agreed rules. A global index hit only links an internal identity. Give the same result and status for a valid new branch record regardless of a match elsewhere. Compare error text, status, preview and export contents, and identifiers across both cases. Flag same-branch shared numbers for review when the match is ambiguous.
 2. **Commit ownership once.** Lock the lead during an assignment mutation, compare the supplied version, and commit the current owner and assignment history together. Use a repeatable idempotency key for a submitted batch. Pass a conflict result to the UI with a re-open path. Round-robin advances its position consistently with committed assignments.
 3. **Preserve history on transfer.** Save explicit branch, team, and employee IDs at assignment time. Keep prior assignments immutable. A move changes future ownership and access. The authorized cross-branch transfer workflow rechecks scopes and applies open-task reassignment, while historical reporting can still attribute work using its snapshot.

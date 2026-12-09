@@ -6,6 +6,8 @@ x-api: &api
     APP_NAME: "MY CONNECT"
     APP_KEY: "${APP_KEY:?Configure APP_KEY}"
     APP_DEBUG: "false"
+    CRM_PHONE_INDEX_KEY: "${CRM_PHONE_INDEX_KEY:-}"
+    CRM_PHONE_INDEX_VERSION: "${CRM_PHONE_INDEX_VERSION:-1}"
     LOG_CHANNEL: stderr
     DB_CONNECTION: mysql
     DB_HOST: mysql

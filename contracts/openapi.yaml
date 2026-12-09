@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MY CONNECT Workspace API
-  version: 0.4.0
+  version: 0.5.0
   description: >
     Same-origin browser API. Organization, branch, team and own-work scopes derive
     from the authenticated employee. Clients cannot select scope via headers or
@@ -412,6 +412,126 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/DirectoryMember' }
         default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/contacts:
+    get:
+      operationId: crmContacts
+      summary: Search visible branch contacts
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { name: q, in: query, schema: { type: string, maxLength: 150 } }
+      responses:
+        '200':
+          description: Search visible branch contacts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CrmContact' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/contacts/{id}:
+    get:
+      operationId: crmContact
+      summary: Read a contact and its visible enquiries
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Page' }
+      responses:
+        '200':
+          description: Read a contact and its visible enquiries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmContactProfile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/owners:
+    get:
+      operationId: crmOwners
+      summary: Choose an active assignee in the selected branch
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { name: q, in: query, schema: { type: string, maxLength: 150 } }
+        - { name: branch_id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Choose an active assignee in the selected branch
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CrmOwner' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/leads:
+    post:
+      operationId: crmIntake
+      summary: Open an enquiry for a new or existing branch contact
+      parameters:
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmIntake' }
+      responses:
+        '201':
+          description: Open an enquiry for a new or existing branch contact
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmIntakeResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/leads/{id}:
+    get:
+      operationId: crmLead
+      summary: Read a lead and its timeline
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Page' }
+      responses:
+        '200':
+          description: Read a lead and its timeline
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmLeadProfile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/leads/{id}/notes:
+    post:
+      operationId: crmNote
+      summary: Append a note to a visible lead
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmNote' }
+      responses:
+        '200':
+          description: Append a note to a visible lead
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmNoteResult' }
+        default: { $ref: '#/components/responses/Error' }
   /api/v1/organization:
     get:
       operationId: organizationStructure
@@ -651,6 +771,92 @@ components:
             properties:
               error: { $ref: '#/components/schemas/ApiError' }
   schemas:
+    CrmContact:
+      type: object
+      required: [id, name, branch_id, branch]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        branch_id: { type: string }
+        branch: { type: string }
+    CrmLeadSummary:
+      type: object
+      required: [id, title, created_at]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        created_at: { type: string, format: date-time }
+    CrmLeadEvent:
+      type: object
+      required: [id, kind, actor_name, note, occurred_at]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [lead.created, note.added] }
+        actor_name: { type: string }
+        note: { type: [string, 'null'] }
+        occurred_at: { type: string, format: date-time }
+    CrmContactProfile:
+      type: object
+      required: [id, name, branch_id, branch, leads, meta]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        branch_id: { type: string }
+        branch: { type: string }
+        leads: { type: array, items: { $ref: '#/components/schemas/CrmLeadSummary' } }
+        meta: { $ref: '#/components/schemas/Pagination' }
+    CrmLeadProfile:
+      type: object
+      required: [id, title, contact_id, contact_name, branch, owner, timeline, meta]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        contact_id: { type: string }
+        contact_name: { type: string }
+        branch: { type: string }
+        owner: { type: [string, 'null'] }
+        timeline: { type: array, items: { $ref: '#/components/schemas/CrmLeadEvent' } }
+        meta: { $ref: '#/components/schemas/Pagination' }
+    CrmOwner:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    CrmIntake:
+      type: object
+      required: [request_id, title, branch_id]
+      properties:
+        request_id: { type: string, format: uuid }
+        title: { type: string, maxLength: 180 }
+        branch_id: { type: string }
+        owner_id: { type: [string, 'null'] }
+        contact_id: { type: string }
+        name: { type: string }
+        phone: { type: string }
+        country: { type: string, minLength: 2, maxLength: 2 }
+      oneOf:
+        - required: [contact_id]
+          not: { anyOf: [{ required: [name] }, { required: [phone] }, { required: [country] }] }
+        - required: [name, phone, country]
+          not: { required: [contact_id] }
+    CrmIntakeResult:
+      type: object
+      required: [id, contact_id]
+      properties:
+        id: { type: string }
+        contact_id: { type: string }
+    CrmNote:
+      type: object
+      required: [request_id, note]
+      properties:
+        request_id: { type: string, format: uuid }
+        note: { type: string, maxLength: 2000 }
+    CrmNoteResult:
+      type: object
+      required: [saved]
+      properties:
+        saved: { type: boolean }
     StructureKind:
       type: string
       enum: [branches, departments, teams]
@@ -847,7 +1053,7 @@ components:
             team_name: { type: [string, 'null'] }
         permissions:
           type: array
-          items: { type: string, enum: [workspace.read, directory.read, structure.read, organization.manage, branches.manage, teams.manage, workforce.manage, governance.manage, governance.audit.read] }
+          items: { type: string, enum: [workspace.read, directory.read, structure.read, organization.manage, branches.manage, teams.manage, workforce.manage, governance.manage, governance.audit.read, crm.read, crm.intake] }
     DirectoryPage:
       type: object
       required: [data, meta]

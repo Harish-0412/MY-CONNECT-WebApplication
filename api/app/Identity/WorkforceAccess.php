@@ -64,10 +64,10 @@ final class WorkforceAccess
             return $base;
         }
 
-        return array_merge($base, match ($employee->role) {
+        return array_merge($base, ['crm.read'], match ($employee->role) {
             'super_admin' => ['structure.read', 'organization.manage', 'branches.manage', 'teams.manage',
-                'workforce.manage', 'governance.manage', 'governance.audit.read'],
-            'branch_admin' => ['structure.read', 'teams.manage', 'workforce.manage'],
+                'workforce.manage', 'governance.manage', 'governance.audit.read', 'crm.intake'],
+            'branch_admin' => ['structure.read', 'teams.manage', 'workforce.manage', 'crm.intake'],
             'team_leader' => ['structure.read'],
             default => [],
         });
@@ -120,6 +120,15 @@ final class WorkforceAccess
     public function workforceEvents(stdClass $employee): Builder
     {
         return $this->scopeRows(DB::table('workforce_events'), $employee, 'organization_id', 'employee_id', ['previous_', 'next_']);
+    }
+
+    public function leads(stdClass $actor): Builder
+    {
+        return DB::table('crm_leads')->join('crm_contacts', 'crm_contacts.id', '=', 'crm_leads.contact_id')
+            ->join('branches', 'branches.id', '=', 'crm_contacts.branch_id')
+            ->whereIn('crm_contacts.branch_id', $this->branches($actor)->select('id'))
+            ->when($actor->team_id !== null, fn ($query) => $query->where('crm_leads.team_id', $actor->team_id))
+            ->when($actor->role === 'employee', fn ($query) => $query->where('crm_leads.owner_id', $actor->id));
     }
 
     private function scopeRows(Builder $query, stdClass $employee, string $organization, string $person, array $memberships): Builder

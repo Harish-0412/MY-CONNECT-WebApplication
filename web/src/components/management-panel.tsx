@@ -53,8 +53,8 @@ export function Feedback({ error, notice }: { error: string; notice: string }) {
 export function PageControls({ meta, change, label }: { meta: Pagination; change: (page: number) => void; label: string }) {
   if (meta.total <= meta.per_page && meta.page === 1) return null;
   return <nav className="pagination" aria-label={label}>
-    <button disabled={meta.page <= 1} onClick={() => change(meta.page - 1)}>Previous</button>
+    <button type="button" disabled={meta.page <= 1} onClick={() => change(meta.page - 1)}>Previous</button>
     <span>Page {meta.page}</span>
-    <button disabled={meta.page * meta.per_page >= meta.total} onClick={() => change(meta.page + 1)}>Next</button>
+    <button type="button" disabled={meta.page * meta.per_page >= meta.total} onClick={() => change(meta.page + 1)}>Next</button>
   </nav>;
 }

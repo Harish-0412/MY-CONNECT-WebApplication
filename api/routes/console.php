@@ -1,5 +1,6 @@
 <?php
 
+use App\Crm\ContactPhones;
 use App\Jobs\InfrastructureProbe;
 use App\Telephony\FakeProvider;
 use Illuminate\Support\Facades\Artisan;
@@ -10,6 +11,11 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 require __DIR__.'/workforce.php';
+
+Artisan::command('crm:reindex-phones {organization}', function (ContactPhones $phones): void {
+    $count = $phones->reindex($this->argument('organization'));
+    $this->info("Updated {$count} branch contacts.");
+})->purpose('Rebuild one organization’s private phone index using the configured key version');
 
 Schedule::call(fn () => Cache::put('phase0:scheduler', now()->toIso8601String(), now()->addMinutes(3)))
     ->name('phase0-scheduler-heartbeat')->everyMinute();

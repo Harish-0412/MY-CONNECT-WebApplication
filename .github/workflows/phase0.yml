@@ -55,15 +55,30 @@ jobs:
             sleep 12
           done
           exit 1
-      - name: Run identity and workforce on a clean stack
+      - name: Verify the staging gateway, recovery, access scope and CRM
+        env:
+          COMPOSE_FILE: compose.yaml:compose.override.yaml:compose.staging.yaml
+          MY_CONNECT_STAGING_DOMAIN: localhost
+          MAIL_HOST: mail
+          MAIL_PORT: "1025"
+          MAIL_FROM_ADDRESS: workspace@localhost.test
+          AWS_ENDPOINT: http://objects:8333
+          AWS_USE_PATH_STYLE_ENDPOINT: "true"
+          IDENTITY_ATTEMPTS_PER_MINUTE: "30"
+          PLAYWRIGHT_BASE_URL: https://localhost
+          PLAYWRIGHT_ALLOW_SELF_SIGNED: "true"
         run: |
+          docker compose up -d --no-build
+          curl --insecure --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 2 --max-time 5 --output /dev/null https://localhost/up
+          docker compose exec -T api php artisan env | grep -i staging
           pnpm --dir web exec playwright install --with-deps chromium
           pnpm --dir web test:e2e tier1.spec.ts
+          printf 'Verified `%s` through the staging HTTPS gateway on this runner. Passed branch edit (204), cross-branch read (404), stale employee recovery (409), SMTP invitation delivery to the test inbox, recovery for two Super Admins, live access revocation, and the branch CRM journey.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Run the isolated Phase 0 regression
         run: |
+          PHASE0_DEMO_SESSIONS=true docker compose up -d --no-build
           docker compose exec -T --user www-data api php artisan db:seed --force
           docker compose exec -T --user www-data api php artisan phase0:fake-proof
-          PHASE0_DEMO_SESSIONS=true docker compose up -d --no-build api web gateway
           curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 2 --max-time 5 --output /dev/null http://127.0.0.1:8080/demo
           pnpm --dir web test:e2e workspace.spec.ts
       - name: Validate staging configuration and package images

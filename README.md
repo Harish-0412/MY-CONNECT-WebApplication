@@ -4,6 +4,8 @@ The Laravel API and Next.js workspace support account activation and recovery, a
 
 ## Start locally
 
+The [branch CRM guide](docs/branch-crm.md) covers customer search, lead intake, timelines, phone-key configuration and rotation.
+
 Use Node.js 24 and Docker with the Compose plugin. Run from the project root.
 
 ~~~sh

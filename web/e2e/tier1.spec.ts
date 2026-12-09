@@ -105,6 +105,13 @@ test("T1-02 and T1-03 manage a new organization through its role workspace", asy
     await page.getByRole("button", { name: "Save " + kind }).click();
     await expect(page.getByRole("button", { name: "Edit " + name })).toBeVisible();
   }
+  await page.getByRole("button", { name: "Edit North" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("North service");
+  await page.getByLabel("Reason").fill("Update branch name");
+  const branchUpdate = page.waitForResponse((response) => response.url().includes("/organization/branches/") && response.request().method() === "PATCH");
+  await page.getByRole("button", { name: "Save branch" }).click();
+  expect((await branchUpdate).status()).toBe(204);
+  await expect(page.getByRole("button", { name: "Edit North service" })).toBeVisible();
   await page.getByRole("button", { name: "Remove Care" }).click();
   await page.getByLabel("Reason").fill("Close department");
   await page.getByRole("button", { name: "Confirm removal" }).click();
@@ -113,10 +120,10 @@ test("T1-02 and T1-03 manage a new organization through its role workspace", asy
   await page.getByRole("link", { name: "Employee management" }).click();
   await page.getByRole("button", { name: "Invite employee" }).click();
   await page.getByLabel("Role", { exact: true }).selectOption("employee");
-  await page.getByLabel("Branch", { exact: true }).selectOption({ label: "North" });
+  await page.getByLabel("Branch", { exact: true }).selectOption({ label: "North service" });
   await page.getByLabel("Team", { exact: true }).selectOption({ label: "Support" });
   await page.getByRole("link", { name: "Organization structure" }).click();
-  for (const name of ["Support", "Care", "North"]) {
+  for (const name of ["Support", "Care", "North service"]) {
     await page.getByRole("button", { name: "Remove " + name }).click();
     await page.getByLabel("Reason").fill("Close unused desk");
     await page.getByRole("button", { name: "Confirm removal" }).click();
@@ -200,6 +207,8 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
     await expect(managerPage.getByRole("button", { name: "Add department" })).toBeVisible();
     await expect(managerPage.getByRole("button", { name: "Add branch" })).toHaveCount(0);
     await expect(managerPage.getByText(west, { exact: true })).toHaveCount(0);
+    const outside = await managerContext.request.get("/api/v1/organization/branches/" + other.branch_id, { headers: { Referer: managerPage.url() } });
+    expect(outside.status()).toBe(404);
     await expect(managerPage.getByRole("link", { name: "Administrators", exact: true })).toHaveCount(0);
     await managerPage.getByRole("link", { name: "Employee management" }).click();
 
@@ -230,6 +239,27 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
     expect(employee.extension).toMatch(/^\d+$/);
     const denied = await employeeContext.request.get("/api/v1/workforce/employees/" + employee.id, { headers: { Referer: employeePage.url(), Accept: "application/json" } });
     expect(denied.status()).toBe(403);
+
+    await test.step("Open a branch enquiry and read its lead timeline as the assigned employee", async () => {
+      await managerPage.getByRole("link", { name: "Customer directory" }).click();
+      await managerPage.getByRole("link", { name: "New customer enquiry" }).click();
+      await managerPage.getByLabel("Contact name").fill("Customer " + run);
+      await managerPage.getByLabel("Phone country (two-letter code)").fill("US");
+      await managerPage.getByLabel("Contact phone").fill("(202) 555-0123");
+      await managerPage.getByLabel("Enquiry title").fill("Service visit " + run);
+      await managerPage.getByRole("combobox", { name: "Initial owner" }).selectOption({ label: employeeName });
+      await managerPage.getByRole("button", { name: "Open enquiry" }).click();
+      await expect(managerPage.getByRole("heading", { name: "Service visit " + run })).toBeVisible();
+      await managerPage.getByLabel("Timeline note").fill("Confirmed the visit");
+      await managerPage.getByRole("button", { name: "Save note" }).click();
+      await expect(managerPage.getByText("Confirmed the visit")).toBeVisible();
+      await employeePage.getByRole("link", { name: "Customer directory" }).click();
+      await employeePage.getByRole("link", { name: "Customer " + run }).click();
+      await employeePage.getByRole("link", { name: "Service visit " + run }).click();
+      await expect(employeePage.getByText("Confirmed the visit")).toBeVisible();
+      await expect(employeePage.getByRole("button", { name: "Save note" })).toHaveCount(0);
+      await managerPage.getByRole("link", { name: "Employee management" }).click();
+    });
 
     await managerPage.getByRole("button", { name: employeeName }).click();
     await expect(managerPage.getByLabel("Call endpoint")).toHaveValue("+12025550154");
@@ -359,8 +389,15 @@ test("T1-05 and T1-06 revoke open streams and preserve an MFA-ready Super Admin 
     await submitPassword(primaryPage, await mailLink(primaryEmail, "activate"), password, "Activate account");
     await expect(primaryPage.getByRole("status")).toHaveText(/account is activated/);
     await login(primaryPage, primaryEmail, password);
-    await enroll(primaryPage);
+    const primaryRecovery = await enroll(primaryPage);
     await expectFrame(primaryPage, "ready");
+    await primaryPage.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(primaryPage.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+    await login(primaryPage, primaryEmail, password);
+    await primaryPage.getByRole("button", { name: "Use a recovery code" }).click();
+    await primaryPage.getByLabel("Recovery code").fill(primaryRecovery);
+    await primaryPage.getByRole("button", { name: "Verify", exact: true }).click();
+    await expect(primaryPage.getByRole("heading", { name: "Organization workspace" })).toBeVisible();
 
     const previous = await primary.request.get(governance + "administrators", { headers: requestHeaders });
     expect(previous.ok()).toBe(true);

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CrmController;
 use App\Http\Controllers\DemoSessionController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\GovernanceController;
@@ -35,6 +36,14 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/me', [WorkspaceController::class, 'me'])->middleware(RequireIdentitySession::class.':enrollment');
         Route::get('/workspace', [WorkspaceController::class, 'index'])->middleware(RequireIdentitySession::class);
         Route::get('/workspace/{employee}', [WorkspaceController::class, 'show'])->middleware(RequireIdentitySession::class);
+        Route::prefix('crm')->middleware(RequireIdentitySession::class.':workforce')->controller(CrmController::class)->group(function (): void {
+            Route::get('/contacts', 'contacts');
+            Route::get('/contacts/{id}', 'contact');
+            Route::get('/owners', 'owners');
+            Route::post('/leads', 'intake');
+            Route::get('/leads/{id}', 'lead');
+            Route::post('/leads/{id}/notes', 'note');
+        });
         Route::prefix('organization')->middleware(RequireIdentitySession::class.':workforce')->group(function (): void {
             Route::get('/', [OrganizationController::class, 'index']);
             Route::patch('/', [OrganizationController::class, 'settings']);

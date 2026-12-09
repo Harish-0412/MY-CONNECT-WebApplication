@@ -33,6 +33,8 @@ Use the repository workflow to repeat the browser checks with MySQL and Redis. R
 
 ## Next steps
 
+**Update for the 9 December integration.** Super Admins are the designated matrix reviewers. The branch CRM directory, lead profiles, timeline, encrypted contacts and private phone index are implemented. The staging-profile GitHub Actions job exercises the joint acceptance scenarios on each reviewed commit. Record the Super Admin’s review decision separately from the automated test result. [Branch CRM and staging acceptance](branch-crm.md)
+
 1. **Developer A** reviews the role matrix with the product owner. On staging, demonstrate a permitted branch edit, an unavailable cross-branch record, a stale employee save, and the result of changing a signed-in employee’s team. Record the build SHA and resulting HTTP statuses.
 2. **Developer B** runs the combined change through Docker CI with MySQL and Redis, then deploys the verified images to the staging HTTPS gateway. Verify delivery through the staging SMTP relay, independent recovery for two MFA-ready pilot Super Admins, and immediate revocation through the deployed proxy. [Governance runbook](revocation-governance.md)
 3. **Both developers** record Tier 1 acceptance and agree on the T2-01 branch-contact contract, including shared numbers and repeat enquiries. A then builds the branch-scoped directory, lead profile and timeline, followed by the T2-02 catalogs. B builds the private organization-scoped phone index and encrypted branch contact storage, followed by T2-03 import preview and idempotent commit. [Tier 2 implementation plan](../MY-CONNECT-IMPLEMENTATION-PLAN.md#tier-2-crm-and-lead-operations)

@@ -103,9 +103,9 @@ final class OrganizationController
             $input = $request->validate(['revision' => ['required', 'integer', 'min:1'], 'reason' => ['required', 'string', 'max:500']]);
             $this->checkRevision($row, $input);
             $references = match ($kind) {
-                'branches' => ['branch_id', ['teams', 'departments', 'employees', 'employee_memberships', 'fixture_customers']],
+                'branches' => ['branch_id', ['teams', 'departments', 'employees', 'employee_memberships', 'fixture_customers', 'crm_contacts']],
                 'departments' => ['department_id', ['teams']],
-                'teams' => ['team_id', ['employees', 'employee_memberships']],
+                'teams' => ['team_id', ['employees', 'employee_memberships', 'crm_leads']],
             };
             foreach ($references[1] as $table) {
                 if (DB::table($table)->where($references[0], $id)->exists()) {

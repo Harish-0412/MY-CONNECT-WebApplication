@@ -8,6 +8,7 @@ import { Enrollment, IdentityPanel, message, SignIn } from "./identity-forms";
 import Workforce from "./workforce";
 import Organization from "./organization";
 import { Administrators, Audit } from "./governance";
+import Customers from "./customers";
 
 const columns: Column<DirectoryMember>[] = [
   { key: "name", label: "Name", cell: (row) => row.name },
@@ -120,7 +121,8 @@ export default function LiveWorkspace() {
   const organization = section === "organization" && session.permissions.includes("structure.read");
   const administrators = section === "administrators" && session.permissions.includes("governance.manage");
   const audit = section === "audit" && session.permissions.includes("governance.audit.read");
-  const overview = !organization && !administrators && !audit;
+  const customers = (section === "customers" || section.startsWith("customers/")) && session.permissions.includes("crm.read");
+  const overview = !organization && !administrators && !audit && !customers;
 
   return (
     <>
@@ -134,6 +136,7 @@ export default function LiveWorkspace() {
           <nav aria-label="Workspace">
             <a href="#workspace">Overview</a>
             <a href="#directory">Directory</a>
+            {session.permissions.includes("crm.read") && <a href="#customers">Customer directory</a>}
             {session.permissions.includes("structure.read") && <a href="#organization">Organization structure</a>}
             {session.permissions.includes("workforce.manage") && <a href="#workforce">Employee management</a>}
             {session.permissions.includes("governance.manage") && <a href="#administrators">Administrators</a>}
@@ -163,6 +166,7 @@ export default function LiveWorkspace() {
           {organization && <Organization permissions={session.permissions} onSessionExpired={signedOut} onChanged={() => void restore()} />}
           {administrators && <Administrators onSessionExpired={signedOut} />}
           {audit && <Audit onSessionExpired={signedOut} />}
+          {customers && <Customers key={section} path={section} manage={session.permissions.includes("crm.intake")} onSessionExpired={signedOut} />}
         </main>
       </div>
     </>

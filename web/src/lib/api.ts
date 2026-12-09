@@ -15,6 +15,10 @@ export type Administrator = components["schemas"]["SuperAdministrator"];
 export type Pagination = components["schemas"]["Pagination"];
 export type PageResult<T> = { data: T[]; meta: Pagination };
 export type AuditEntry = components["schemas"]["PrivilegedAuditEntry"];
+export type CrmContact = components["schemas"]["CrmContact"];
+export type CrmContactProfile = components["schemas"]["CrmContactProfile"];
+export type CrmLeadProfile = components["schemas"]["CrmLeadProfile"];
+export type CrmIntake = components["schemas"]["CrmIntake"];
 
 type OpenSession = operations["openDemoSession"]["requestBody"]["content"]["application/json"];
 type Capabilities = operations["capabilities"]["responses"][200]["content"]["application/json"];
@@ -77,6 +81,24 @@ const governancePath = "/api/v1/governance/";
 const administratorPath = (id: string) => governancePath + "administrators/" + encodeURIComponent(id);
 
 export const api = {
+  contacts(page: number, q: string) {
+    return request<PageResult<CrmContact>>("/api/v1/crm/contacts?" + new URLSearchParams({ page: String(page), q }));
+  },
+  async contact(id: string, page: number) {
+    return (await request<{ data: CrmContactProfile }>("/api/v1/crm/contacts/" + encodeURIComponent(id) + "?page=" + page)).data;
+  },
+  async lead(id: string, page: number) {
+    return (await request<{ data: CrmLeadProfile }>("/api/v1/crm/leads/" + encodeURIComponent(id) + "?page=" + page)).data;
+  },
+  owners(branch: string, page: number, q: string) {
+    return request<PageResult<components["schemas"]["CrmOwner"]>>("/api/v1/crm/owners?" + new URLSearchParams({ branch_id: branch, page: String(page), q }));
+  },
+  async intake(payload: CrmIntake) {
+    return (await mutate<{ data: Data<"crmIntake", 201> }>("/api/v1/crm/leads", payload)).data;
+  },
+  addLeadNote(id: string, payload: Body<"crmNote">) {
+    return mutate<{ data: Data<"crmNote"> }>("/api/v1/crm/leads/" + encodeURIComponent(id) + "/notes", payload);
+  },
   async structure() {
     return (await request<{ data: Structure }>(organizationPath)).data;
   },

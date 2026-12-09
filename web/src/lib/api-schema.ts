@@ -366,6 +366,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/crm/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search visible branch contacts */
+        get: operations["crmContacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/contacts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a contact and its visible enquiries */
+        get: operations["crmContact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Choose an active assignee in the selected branch */
+        get: operations["crmOwners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open an enquiry for a new or existing branch contact */
+        post: operations["crmIntake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/leads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a lead and its timeline */
+        get: operations["crmLead"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/leads/{id}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Append a note to a visible lead */
+        post: operations["crmNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization": {
         parameters: {
             query?: never;
@@ -497,6 +599,72 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CrmContact: {
+            id: string;
+            name: string;
+            branch_id: string;
+            branch: string;
+        };
+        CrmLeadSummary: {
+            id: string;
+            title: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CrmLeadEvent: {
+            id: string;
+            /** @enum {string} */
+            kind: "lead.created" | "note.added";
+            actor_name: string;
+            note: string | null;
+            /** Format: date-time */
+            occurred_at: string;
+        };
+        CrmContactProfile: {
+            id: string;
+            name: string;
+            branch_id: string;
+            branch: string;
+            leads: components["schemas"]["CrmLeadSummary"][];
+            meta: components["schemas"]["Pagination"];
+        };
+        CrmLeadProfile: {
+            id: string;
+            title: string;
+            contact_id: string;
+            contact_name: string;
+            branch: string;
+            owner: string | null;
+            timeline: components["schemas"]["CrmLeadEvent"][];
+            meta: components["schemas"]["Pagination"];
+        };
+        CrmOwner: {
+            id: string;
+            name: string;
+        };
+        CrmIntake: {
+            /** Format: uuid */
+            request_id: string;
+            title: string;
+            branch_id: string;
+            owner_id?: string | null;
+            contact_id?: string;
+            name?: string;
+            phone?: string;
+            country?: string;
+        } & (unknown | unknown);
+        CrmIntakeResult: {
+            id: string;
+            contact_id: string;
+        };
+        CrmNote: {
+            /** Format: uuid */
+            request_id: string;
+            note: string;
+        };
+        CrmNoteResult: {
+            saved: boolean;
+        };
         /** @enum {string} */
         StructureKind: "branches" | "departments" | "teams";
         CreatedId: {
@@ -638,7 +806,7 @@ export interface components {
                 team_id: string | null;
                 team_name: string | null;
             };
-            permissions: ("workspace.read" | "directory.read" | "structure.read" | "organization.manage" | "branches.manage" | "teams.manage" | "workforce.manage" | "governance.manage" | "governance.audit.read")[];
+            permissions: ("workspace.read" | "directory.read" | "structure.read" | "organization.manage" | "branches.manage" | "teams.manage" | "workforce.manage" | "governance.manage" | "governance.audit.read" | "crm.read" | "crm.intake")[];
         };
         DirectoryPage: {
             data: components["schemas"]["DirectoryMember"][];
@@ -1317,6 +1485,177 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["DirectoryMember"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmContacts: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search visible branch contacts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmContact"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmContact: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read a contact and its visible enquiries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmContactProfile"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmOwners: {
+        parameters: {
+            query: {
+                page?: components["parameters"]["Page"];
+                q?: string;
+                branch_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Choose an active assignee in the selected branch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmOwner"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmIntake: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrmIntake"];
+            };
+        };
+        responses: {
+            /** @description Open an enquiry for a new or existing branch contact */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmIntakeResult"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmLead: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read a lead and its timeline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmLeadProfile"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    crmNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrmNote"];
+            };
+        };
+        responses: {
+            /** @description Append a note to a visible lead */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmNoteResult"];
                     };
                 };
             };

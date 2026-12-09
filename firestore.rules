@@ -1,0 +1,26 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /workspaceOnboarding/{uid} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid
+          && request.auth.token.email_verified == true;
+      }
+
+      function validDraft() {
+        let fields = ['name', 'organization', 'branch', 'timezone', 'priority'];
+        let draft = request.resource.data;
+        return draft.keys().hasAll(fields) && draft.keys().hasOnly(fields)
+          && draft.name is string && draft.name.size() > 0 && draft.name.size() <= 150
+          && draft.organization is string && draft.organization.size() > 0 && draft.organization.size() <= 150
+          && draft.branch is string && draft.branch.size() > 0 && draft.branch.size() <= 150
+          && draft.timezone is string && draft.timezone.size() > 0 && draft.timezone.size() <= 100
+          && draft.priority in ['enquiries', 'people', 'summary'];
+      }
+
+      allow get: if owner();
+      allow create, update: if owner() && validDraft();
+    }
+  }
+}

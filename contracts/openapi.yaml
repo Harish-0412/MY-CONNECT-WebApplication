@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MY CONNECT Workspace API
-  version: 0.5.0
+  version: 0.6.0
   description: >
     Same-origin browser API. Organization, branch, team and own-work scopes derive
     from the authenticated employee. Clients cannot select scope via headers or
@@ -42,9 +42,10 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [demo_sessions]
+                    required: [demo_sessions, workforce_stream]
                     properties:
                       demo_sessions: { type: boolean }
+                      workforce_stream: { type: boolean }
   /api/v1/demo/session:
     post:
       operationId: openDemoSession
@@ -83,6 +84,22 @@ paths:
                 required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/EmployeeSession' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/dashboard:
+    get:
+      operationId: workspaceDashboard
+      summary: Read workforce and enquiry totals in the current session's scope
+      responses:
+        '200':
+          description: Scoped totals and daily enquiry activity in the organization's time zone
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/WorkspaceDashboard' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
   /api/v1/workspace:
@@ -198,6 +215,70 @@ paths:
                     properties:
                       recovery_codes: { type: array, items: { type: string } }
         '422': { $ref: '#/components/responses/Error' }
+  /api/v1/identity/register:
+    post:
+      operationId: registerWorkspace
+      summary: Open a new workspace as its first Super Admin
+      security: []
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, organization, timezone, branch, id_token]
+              properties:
+                name: { type: string, maxLength: 150 }
+                organization: { type: string, maxLength: 150 }
+                timezone: { type: string, description: IANA time zone }
+                branch: { type: string, maxLength: 150 }
+                id_token: { type: string, maxLength: 16000 }
+      responses:
+        '200': { $ref: '#/components/responses/FirebaseIdentityState' }
+        '201': { $ref: '#/components/responses/FirebaseIdentityState' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/v1/identity/firebase/session:
+    post:
+      operationId: openFirebaseSession
+      security: []
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id_token]
+              properties:
+                id_token: { type: string, maxLength: 16000 }
+      responses:
+        '200': { $ref: '#/components/responses/FirebaseIdentityState' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/identity/firebase/accept-invitation:
+    post:
+      operationId: acceptFirebaseInvitation
+      security: []
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id_token, token]
+              properties:
+                id_token: { type: string, maxLength: 16000 }
+                token: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '200': { $ref: '#/components/responses/FirebaseIdentityState' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
   /api/v1/identity/accept-invitation:
     post:
       operationId: acceptInvitation
@@ -309,9 +390,12 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [id]
+                    required: [id, invitation_token]
                     properties:
                       id: { type: string }
+                      invitation_token:
+                        type: [string, 'null']
+                        description: Raw activation token, returned only when IDENTITY_EXPOSE_INVITATION_LINKS is on
         '422': { $ref: '#/components/responses/Error' }
   /api/v1/workforce/employees/{employee}:
     parameters: [{ $ref: '#/components/parameters/EmployeeId' }]
@@ -372,7 +456,19 @@ paths:
       operationId: resendEmployeeInvitation
       parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
       responses:
-        '202': { description: A replacement invitation was queued }
+        '202':
+          description: A replacement invitation was queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [invitation_token]
+                    properties:
+                      invitation_token: { type: [string, 'null'] }
         '409': { $ref: '#/components/responses/Error' }
   /api/v1/workforce/events:
     get:
@@ -411,6 +507,103 @@ paths:
                 required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/DirectoryMember' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/catalog:
+    get:
+      operationId: crmCatalog
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, maxLength: 48 } }
+        - { name: from_stage_id, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmEffectiveCatalog' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/catalog-settings:
+    get:
+      operationId: crmCatalogSettings
+      parameters:
+        - { name: branch_id, in: query, required: false, schema: { type: string, maxLength: 48 } }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CrmCatalogItem' } }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: crmCreateCatalogItem
+      parameters:
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmCatalogCreate' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CreatedId' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/catalog-settings/{id}:
+    patch:
+      operationId: crmUpdateCatalogItem
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmCatalogUpdate' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmNoteResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/leads/{id}/attribution:
+    patch:
+      operationId: crmChangeAttribution
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmAttributionChange' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmNoteResult' }
         default: { $ref: '#/components/responses/Error' }
   /api/v1/crm/contacts:
     get:
@@ -531,6 +724,423 @@ paths:
                 required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CrmNoteResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/imports:
+    get:
+      operationId: crmImports
+      summary: List spreadsheet import batches in scope
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { name: branch_id, in: query, schema: { type: string, maxLength: 48 } }
+      responses:
+        '200':
+          description: List spreadsheet import batches in scope
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CrmImportBatch' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: crmImportPreview
+      summary: Preview a CSV or XLSX lead file for one branch
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [branch_id, request_id, file]
+              properties:
+                branch_id: { type: string, maxLength: 48 }
+                request_id: { type: string, format: uuid }
+                catalog_version: { type: string, maxLength: 64 }
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Preview stored for review
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - { $ref: '#/components/schemas/CrmImportBatch' }
+                      - type: object
+                        required: [replayed]
+                        properties:
+                          replayed: { type: boolean }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/imports/{id}:
+    get:
+      operationId: crmImport
+      summary: Read one import batch
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Read one import batch
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - { $ref: '#/components/schemas/CrmImportBatch' }
+                      - type: object
+                        required: [expired]
+                        properties:
+                          expired: { type: boolean }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/imports/{id}/rows:
+    get:
+      operationId: crmImportRows
+      summary: Read the row results of a preview
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Page' }
+      responses:
+        '200':
+          description: Read the row results of a preview
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CrmImportRow' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/imports/{id}/errors:
+    get:
+      operationId: crmImportErrors
+      summary: Download rejected and review rows as inert CSV text
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: CSV file
+          content:
+            text/csv:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/imports/{id}/commit:
+    post:
+      operationId: crmImportCommit
+      summary: Create accepted rows once and return the original result on replay
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      responses:
+        '200':
+          description: Commit result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - { $ref: '#/components/schemas/CrmImportBatch' }
+                      - { $ref: '#/components/schemas/CrmImportResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/queues:
+    get:
+      operationId: crmQueue
+      summary: Read unassigned leads in scope
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { name: branch_id, in: query, schema: { type: string, maxLength: 48 } }
+      responses:
+        '200':
+          description: Read unassigned leads in scope
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CrmQueueLead' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/assignment-owners:
+    get:
+      operationId: crmAssignmentOwners
+      summary: List active employees who can take work in a branch
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string } }
+        - { name: team_id, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Eligible employees
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CrmAssignmentOwner' } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/assignments:
+    post:
+      operationId: crmAssign
+      summary: Assign selected leads to one employee or return them to the queue
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmAssignInput' }
+      responses:
+        '200':
+          description: Assignment result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmAssignmentResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/assignments/round-robin:
+    post:
+      operationId: crmAssignRoundRobin
+      summary: Distribute selected leads to eligible employees in turn
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmRoundRobinInput' }
+      responses:
+        '200':
+          description: Round-robin result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmAssignmentResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/leads/{id}/assignments:
+    get:
+      operationId: crmLeadAssignments
+      summary: Read the assignment history of a lead
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Assignment history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CrmAssignmentEvent' } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/privacy/requests:
+    get:
+      operationId: privacyRequests
+      summary: List privacy requests in scope
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { name: status, in: query, schema: { type: string, enum: [received, verifying, approved, rejected, fulfilled] } }
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/PrivacyKind' } }
+      responses:
+        '200':
+          description: List privacy requests in scope
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/PrivacyRequest' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: privacyRequestCreate
+      summary: Record a privacy request for review
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PrivacyRequestInput' }
+      responses:
+        '201':
+          description: Request recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/PrivacyRequestDetail' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/privacy/requests/{id}:
+    get:
+      operationId: privacyRequest
+      summary: Read one privacy request and its events
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Privacy request detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/PrivacyRequestDetail' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: privacyRequestTransition
+      summary: Move a privacy request through its review states
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PrivacyTransition' }
+      responses:
+        '200':
+          description: Updated request
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/PrivacyRequestDetail' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/privacy/requests/{id}/fulfil:
+    post:
+      operationId: privacyRequestFulfil
+      summary: Fulfil an approved request and apply the suppression decision
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PrivacyFulfil' }
+      responses:
+        '200':
+          description: Fulfilled request
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/PrivacyRequestDetail' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/privacy/contacts/{contact}/preferences:
+    get:
+      operationId: contactPreferences
+      summary: Read contact preferences and the suppression state
+      parameters:
+        - { name: contact, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Contact preferences
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/ContactPreferences' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      operationId: contactPreferenceSave
+      summary: Record a preference for one channel and purpose
+      parameters:
+        - { name: contact, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactPreferenceInput' }
+      responses:
+        '200':
+          description: Updated preferences
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/ContactPreferences' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/readiness:
+    get:
+      operationId: readinessReport
+      summary: Read secret references, the last live run and recorded sign-offs
+      responses:
+        '200':
+          description: Readiness report
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/ReadinessReport' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/readiness/runs:
+    post:
+      operationId: readinessRun
+      summary: Run the live readiness checks and keep the evidence
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      responses:
+        '201':
+          description: Completed run
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/ReadinessRun' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/readiness/approvals:
+    post:
+      operationId: readinessApproval
+      summary: Record a Super Admin routing or privacy decision
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReleaseApprovalInput' }
+      responses:
+        '201':
+          description: Recorded decision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/ReleaseApproval' }
         default: { $ref: '#/components/responses/Error' }
   /api/v1/organization:
     get:
@@ -665,9 +1275,10 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [id]
+                    required: [id, invitation_token]
                     properties:
                       id: { type: string }
+                      invitation_token: { type: [string, 'null'] }
         '403': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
   /api/v1/governance/administrators/{employee}/resend:
@@ -681,7 +1292,19 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/OperatorReason' }
       responses:
-        '202': { description: Replacement invitation queued }
+        '202':
+          description: Replacement invitation queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [invitation_token]
+                    properties:
+                      invitation_token: { type: [string, 'null'] }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /api/v1/governance/administrators/{employee}/deactivate:
@@ -748,6 +1371,19 @@ components:
       required: true
       schema: { type: string }
   responses:
+    FirebaseIdentityState:
+      description: Next step after Firebase identity verification
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: object
+                required: [state]
+                properties:
+                  state: { type: string, enum: [authenticated, onboarding, firebase_mfa_enrollment, firebase_mfa_required, invitation_required, existing_account] }
     IdentityState:
       description: Next step in the current browser session
       content:
@@ -786,12 +1422,84 @@ components:
         id: { type: string }
         title: { type: string }
         created_at: { type: string, format: date-time }
-    CrmLeadEvent:
+    CrmCatalogKind:
+      type: string
+      enum: [stage, disposition, field, campaign, source]
+    CrmCatalogOptions:
       type: object
-      required: [id, kind, actor_name, note, occurred_at]
+      properties:
+        initial: { type: boolean }
+        next: { type: array, items: { type: string } }
+        note_required: { type: boolean }
+        required: { type: boolean }
+        type: { type: string, enum: [text, integer, number, boolean, date, choice] }
+        choices: { type: array, items: { type: string } }
+    CrmCatalogItem:
+      type: object
+      required: [id, kind, label, branch_id, archived, revision, options]
       properties:
         id: { type: string }
-        kind: { type: string, enum: [lead.created, note.added] }
+        kind: { $ref: '#/components/schemas/CrmCatalogKind' }
+        label: { type: string }
+        branch_id: { type: [string, 'null'] }
+        archived: { type: boolean }
+        revision: { type: integer, minimum: 1 }
+        options: { $ref: '#/components/schemas/CrmCatalogOptions' }
+    CrmEffectiveCatalog:
+      type: object
+      required: [version, items, stage_targets]
+      properties:
+        version: { type: string }
+        items: { type: array, items: { $ref: '#/components/schemas/CrmCatalogItem' } }
+        stage_targets: { type: array, items: { type: string } }
+    CrmCatalogCreate:
+      type: object
+      required: [kind, label, options]
+      properties:
+        kind: { $ref: '#/components/schemas/CrmCatalogKind' }
+        label: { type: string }
+        branch_id: { type: [string, 'null'] }
+        options: { $ref: '#/components/schemas/CrmCatalogOptions' }
+    CrmCatalogUpdate:
+      type: object
+      required: [revision, label, archived, options]
+      properties:
+        revision: { type: integer, minimum: 1 }
+        label: { type: string }
+        archived: { type: boolean }
+        options: { $ref: '#/components/schemas/CrmCatalogOptions' }
+    CrmAttributionChange:
+      type: object
+      required: [revision]
+      properties:
+        revision: { type: integer, minimum: 1 }
+        catalog_version: { type: string }
+        stage_id: { type: string }
+        disposition_id: { type: string }
+        note: { type: string }
+    CrmAttribution:
+      type: object
+      properties:
+        stage: { anyOf: [{ $ref: '#/components/schemas/CrmCatalogItem' }, { type: 'null' }] }
+        initial_stage: { anyOf: [{ $ref: '#/components/schemas/CrmCatalogItem' }, { type: 'null' }] }
+        disposition: { anyOf: [{ $ref: '#/components/schemas/CrmCatalogItem' }, { type: 'null' }] }
+        source: { anyOf: [{ $ref: '#/components/schemas/CrmCatalogItem' }, { type: 'null' }] }
+        campaign: { anyOf: [{ $ref: '#/components/schemas/CrmCatalogItem' }, { type: 'null' }] }
+        custom_fields: { type: array, items: { $ref: '#/components/schemas/CrmFieldSnapshot' } }
+    CrmFieldSnapshot:
+      allOf:
+        - { $ref: '#/components/schemas/CrmCatalogItem' }
+        - type: object
+          required: [value]
+          properties:
+            value: { type: [string, number, boolean] }
+    CrmLeadEvent:
+      type: object
+      required: [id, kind, actor_name, note, occurred_at, attribution]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [lead.created, note.added, lead.attribution_changed, lead.imported, lead.assigned] }
+        attribution: { anyOf: [{ $ref: '#/components/schemas/CrmAttribution' }, { type: 'null' }] }
         actor_name: { type: string }
         note: { type: [string, 'null'] }
         occurred_at: { type: string, format: date-time }
@@ -807,13 +1515,19 @@ components:
         meta: { $ref: '#/components/schemas/Pagination' }
     CrmLeadProfile:
       type: object
-      required: [id, title, contact_id, contact_name, branch, owner, timeline, meta]
+      required: [id, title, contact_id, contact_name, branch, branch_id, owner, timeline, meta, catalog_revision, attribution, version, owner_id, team_id]
       properties:
         id: { type: string }
         title: { type: string }
         contact_id: { type: string }
         contact_name: { type: string }
         branch: { type: string }
+        branch_id: { type: string }
+        catalog_revision: { type: integer }
+        version: { type: integer, minimum: 1 }
+        owner_id: { type: [string, 'null'] }
+        team_id: { type: [string, 'null'] }
+        attribution: { anyOf: [{ $ref: '#/components/schemas/CrmAttribution' }, { type: 'null' }] }
         owner: { type: [string, 'null'] }
         timeline: { type: array, items: { $ref: '#/components/schemas/CrmLeadEvent' } }
         meta: { $ref: '#/components/schemas/Pagination' }
@@ -835,6 +1549,13 @@ components:
         name: { type: string }
         phone: { type: string }
         country: { type: string, minLength: 2, maxLength: 2 }
+        stage_id: { type: string }
+        source_id: { type: string }
+        campaign_id: { type: string }
+        catalog_version: { type: string }
+        custom_fields:
+          type: object
+          additionalProperties: { type: [string, number, boolean] }
       oneOf:
         - required: [contact_id]
           not: { anyOf: [{ required: [name] }, { required: [phone] }, { required: [country] }] }
@@ -857,6 +1578,268 @@ components:
       required: [saved]
       properties:
         saved: { type: boolean }
+    CrmImportTotals:
+      type: object
+      required: [total, accepted, duplicate, review, rejected]
+      properties:
+        total: { type: integer, minimum: 0 }
+        accepted: { type: integer, minimum: 0 }
+        duplicate: { type: integer, minimum: 0 }
+        review: { type: integer, minimum: 0 }
+        rejected: { type: integer, minimum: 0 }
+    CrmImportResult:
+      type: object
+      required: [contacts, leads, total_rows, skipped]
+      properties:
+        contacts: { type: integer, minimum: 0 }
+        leads: { type: integer, minimum: 0 }
+        total_rows: { type: integer, minimum: 0 }
+        skipped: { type: integer, minimum: 0 }
+    CrmImportBatch:
+      type: object
+      required: [id, branch, filename, format, status, totals, result, expires_at, created_at]
+      properties:
+        id: { type: string }
+        branch: { type: [string, 'null'] }
+        filename: { type: string }
+        format: { type: string, enum: [csv, xlsx] }
+        status: { type: string, enum: [preview, committed, expired] }
+        totals: { $ref: '#/components/schemas/CrmImportTotals' }
+        result: { anyOf: [{ $ref: '#/components/schemas/CrmImportResult' }, { type: 'null' }] }
+        expires_at: { type: string }
+        committed_at: { type: [string, 'null'] }
+        created_at: { type: [string, 'null'] }
+        created_by_name: { type: [string, 'null'] }
+    CrmImportRow:
+      type: object
+      required: [id, row_number, status, errors, lead_id, contact_id]
+      properties:
+        id: { type: string }
+        row_number: { type: integer, minimum: 2 }
+        status: { type: string, enum: [accepted, duplicate, review, rejected] }
+        errors: { type: array, items: { type: string } }
+        lead_id: { type: [string, 'null'] }
+        contact_id: { type: [string, 'null'] }
+    CrmQueueLead:
+      type: object
+      required: [id, title, created_at, version, contact_id, contact_name, branch_id, branch]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        created_at: { type: string }
+        version: { type: integer, minimum: 1 }
+        contact_id: { type: string }
+        contact_name: { type: string }
+        branch_id: { type: string }
+        branch: { type: string }
+    CrmAssignmentOwner:
+      type: object
+      required: [id, name, team_id]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        team_id: { type: [string, 'null'] }
+    CrmAssignInput:
+      type: object
+      required: [request_id, lead_ids]
+      properties:
+        request_id: { type: string, format: uuid }
+        lead_ids: { type: array, minItems: 1, maxItems: 200, items: { type: string } }
+        lead_versions:
+          type: object
+          additionalProperties: { type: integer, minimum: 1 }
+        employee_id: { type: [string, 'null'] }
+        note: { type: string, maxLength: 500 }
+    CrmRoundRobinInput:
+      allOf:
+        - { $ref: '#/components/schemas/CrmAssignInput' }
+        - type: object
+          required: [branch_id]
+          properties:
+            branch_id: { type: string }
+            team_id: { type: [string, 'null'] }
+    CrmAssignmentResult:
+      type: object
+      required: [replayed, assigned]
+      properties:
+        replayed: { type: boolean }
+        assigned: { type: integer, minimum: 0 }
+        leads: { type: array, items: { type: string } }
+        distribution:
+          type: array
+          items:
+            type: object
+            required: [employee_id, count]
+            properties:
+              employee_id: { type: string }
+              count: { type: integer, minimum: 1 }
+    CrmAssignmentEvent:
+      type: object
+      required: [id, rule, employee_id, employee_name, previous_employee_id, note, occurred_at]
+      properties:
+        id: { type: string }
+        rule: { type: string, enum: [manual, bulk, round_robin, offboarding] }
+        employee_id: { type: [string, 'null'] }
+        employee_name: { type: [string, 'null'] }
+        previous_employee_id: { type: [string, 'null'] }
+        note: { type: [string, 'null'] }
+        occurred_at: { type: string }
+    PrivacyKind:
+      type: string
+      enum: [access, correction, erasure, opt_out, withdrawal]
+    PrivacyRequest:
+      type: object
+      required: [id, reference, kind, channel, status, subject_name, contact_id, sla_due_at, created_at, branch]
+      properties:
+        id: { type: string }
+        reference: { type: string }
+        kind: { $ref: '#/components/schemas/PrivacyKind' }
+        channel: { type: string, enum: [call, sms, email, whatsapp] }
+        status: { type: string, enum: [received, verifying, approved, rejected, fulfilled] }
+        subject_name: { type: [string, 'null'] }
+        contact_id: { type: [string, 'null'] }
+        sla_due_at: { type: string }
+        created_at: { type: string }
+        branch: { type: string }
+    PrivacyEvent:
+      type: object
+      required: [id, actor_name, kind, note, occurred_at]
+      properties:
+        id: { type: string }
+        actor_name: { type: string }
+        kind: { type: string }
+        note: { type: [string, 'null'] }
+        occurred_at: { type: string }
+    PrivacyRequestDetail:
+      allOf:
+        - { $ref: '#/components/schemas/PrivacyRequest' }
+        - type: object
+          required: [branch_id, revision, details, decision_reason, updated_at, fulfilled_at, suppressed, events]
+          properties:
+            branch_id: { type: string }
+            revision: { type: integer, minimum: 1 }
+            details: { type: [string, 'null'] }
+            decision_reason: { type: [string, 'null'] }
+            updated_at: { type: string }
+            fulfilled_at: { type: [string, 'null'] }
+            suppressed: { type: boolean }
+            events: { type: array, items: { $ref: '#/components/schemas/PrivacyEvent' } }
+    PrivacyRequestInput:
+      type: object
+      required: [branch_id, kind, channel]
+      properties:
+        branch_id: { type: string }
+        kind: { $ref: '#/components/schemas/PrivacyKind' }
+        channel: { type: string, enum: [call, sms, email, whatsapp] }
+        contact_id: { type: string }
+        subject_name: { type: string, maxLength: 150 }
+        phone: { type: string, maxLength: 40 }
+        country: { type: string, minLength: 2, maxLength: 2 }
+        details: { type: string, maxLength: 2000 }
+    PrivacyTransition:
+      type: object
+      required: [revision, status]
+      properties:
+        revision: { type: integer, minimum: 1 }
+        status: { type: string, enum: [verifying, approved, rejected] }
+        reason: { type: string, maxLength: 500 }
+    PrivacyFulfil:
+      type: object
+      required: [revision]
+      properties:
+        revision: { type: integer, minimum: 1 }
+        reason: { type: string, maxLength: 500 }
+        retention_hold: { type: boolean }
+    ContactPreference:
+      type: object
+      required: [id, channel, purpose, state, source, evidence, effective_at, expires_at]
+      properties:
+        id: { type: string }
+        channel: { type: string, enum: [call, sms, email, whatsapp] }
+        purpose: { type: string, enum: [marketing, service, research] }
+        state: { type: string, enum: [granted, withdrawn, opted_out] }
+        source: { type: string }
+        evidence: { type: [string, 'null'] }
+        effective_at: { type: string }
+        expires_at: { type: [string, 'null'] }
+    ContactPreferences:
+      type: object
+      required: [contact_id, name, erased, suppressed, items]
+      properties:
+        contact_id: { type: string }
+        name: { type: string }
+        erased: { type: boolean }
+        suppressed: { type: boolean }
+        items: { type: array, items: { $ref: '#/components/schemas/ContactPreference' } }
+    ContactPreferenceInput:
+      type: object
+      required: [channel, purpose, state, source]
+      properties:
+        channel: { type: string, enum: [call, sms, email, whatsapp] }
+        purpose: { type: string, enum: [marketing, service, research] }
+        state: { type: string, enum: [granted, withdrawn, opted_out] }
+        source: { type: string, maxLength: 40 }
+        evidence: { type: string, maxLength: 500 }
+        expires_at: { type: string }
+    ReadinessReport:
+      type: object
+      required: [environment, expected_environment, references, approvals]
+      properties:
+        environment: { type: string }
+        expected_environment: { type: string }
+        references: { type: array, items: { $ref: '#/components/schemas/SecretReference' } }
+        latest_run: { anyOf: [{ $ref: '#/components/schemas/ReadinessRun' }, { type: 'null' }] }
+        approvals: { type: array, items: { $ref: '#/components/schemas/ReleaseApproval' } }
+    SecretReference:
+      type: object
+      required: [key, label, env, state, purpose, docs]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        env: { type: array, items: { type: string } }
+        state: { type: string, enum: [present, partial, missing] }
+        purpose: { type: string }
+        docs: { type: string }
+    ReadinessRun:
+      type: object
+      required: [id, status, environment, started_at, checks]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [running, ready, blocked] }
+        environment: { type: string }
+        started_at: { type: string }
+        finished_at: { type: [string, 'null'] }
+        checks: { type: array, items: { $ref: '#/components/schemas/ReadinessCheck' } }
+    ReadinessCheck:
+      type: object
+      required: [key, label, status, detail, checked_at]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        status: { type: string, enum: [pass, fail, missing] }
+        detail: { type: string }
+        latency_ms: { type: [integer, 'null'] }
+        checked_at: { type: string }
+    ReleaseApproval:
+      type: object
+      required: [id, scope, decision, reference, approver_employee_id, approver_role, decided_at]
+      properties:
+        id: { type: string }
+        scope: { type: string, enum: [routing, privacy] }
+        decision: { type: string, enum: [approved, rejected, withdrawn] }
+        reference: { type: string }
+        note: { type: [string, 'null'] }
+        approver_employee_id: { type: string }
+        approver_role: { type: string }
+        decided_at: { type: string }
+    ReleaseApprovalInput:
+      type: object
+      required: [scope, decision, reference]
+      properties:
+        scope: { type: string, enum: [routing, privacy] }
+        decision: { type: string, enum: [approved, rejected, withdrawn] }
+        reference: { type: string, maxLength: 200 }
+        note: { type: string, maxLength: 500 }
     StructureKind:
       type: string
       enum: [branches, departments, teams]
@@ -1038,6 +2021,8 @@ components:
       required: [employee_id, name, role, scope, permissions, mfa_enrollment_required]
       properties:
         employee_id: { type: string }
+        firebase_uid: { type: [string, 'null'] }
+        firebase_session_expires_at: { type: [integer, 'null'] }
         mfa_enrollment_required: { type: boolean }
         name: { type: string }
         role: { $ref: '#/components/schemas/Role' }
@@ -1053,7 +2038,62 @@ components:
             team_name: { type: [string, 'null'] }
         permissions:
           type: array
-          items: { type: string, enum: [workspace.read, directory.read, structure.read, organization.manage, branches.manage, teams.manage, workforce.manage, governance.manage, governance.audit.read, crm.read, crm.intake] }
+          items: { type: string, enum: [workspace.read, directory.read, structure.read, organization.manage, branches.manage, teams.manage, workforce.manage, governance.manage, governance.audit.read, crm.read, crm.intake, crm.import, crm.assign, privacy.read, privacy.manage] }
+    WorkspaceDashboard:
+      type: object
+      required: [timezone, people, structure, enquiries]
+      properties:
+        timezone: { type: string }
+        people:
+          type: object
+          required: [total, active, invited, offboarded, roles]
+          properties:
+            total: { type: integer, minimum: 0 }
+            active: { type: integer, minimum: 0 }
+            invited: { type: integer, minimum: 0 }
+            offboarded: { type: integer, minimum: 0 }
+            roles:
+              type: array
+              items:
+                type: object
+                required: [role, total]
+                properties:
+                  role: { $ref: '#/components/schemas/Role' }
+                  total: { type: integer, minimum: 1 }
+        structure:
+          type: [object, 'null']
+          required: [branches, departments, teams]
+          properties:
+            branches: { type: integer, minimum: 0 }
+            departments: { type: integer, minimum: 0 }
+            teams: { type: integer, minimum: 0 }
+        enquiries:
+          type: object
+          required: [total, contacts, activity, recent]
+          properties:
+            total: { type: integer, minimum: 0 }
+            contacts: { type: integer, minimum: 0 }
+            activity:
+              type: array
+              minItems: 14
+              maxItems: 14
+              items:
+                type: object
+                required: [date, count]
+                properties:
+                  date: { type: string, format: date }
+                  count: { type: integer, minimum: 0 }
+            recent:
+              type: array
+              maxItems: 6
+              items:
+                type: object
+                required: [id, title, branch, created_at]
+                properties:
+                  id: { type: string }
+                  title: { type: string }
+                  branch: { type: string }
+                  created_at: { type: string, format: date-time }
     DirectoryPage:
       type: object
       required: [data, meta]

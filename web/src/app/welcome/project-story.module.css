@@ -1,0 +1,154 @@
+.story {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(2rem, 8vw, 10rem);
+  padding: clamp(3.5rem, 8vw, 9rem) var(--gutter);
+  border-top: 1px solid var(--rule);
+}
+
+.label {
+  margin: 0 0 1.75rem;
+  font: 650 .75rem/1.4 ui-monospace, Consolas, monospace;
+  text-transform: uppercase;
+  letter-spacing: .13em;
+}
+
+.story .storyLead h2 {
+  font-size: clamp(3.2rem, 6.3vw, 7.2rem);
+  line-height: .96;
+}
+
+.intro, .timeline p { font-size: clamp(1rem, 1.2vw, 1.15rem); line-height: 1.55; }
+.intro { max-width: 36ch; margin: 1.4rem 0 0; color: #415f50; }
+
+.timeline {
+  --rail: .7rem;
+  --marker: 1.4rem;
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.timeline li {
+  position: relative;
+  padding: 0 0 2.25rem 3.4rem;
+}
+
+.timeline li:last-child { padding-bottom: 0; }
+.timeline li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: .85rem;
+  bottom: -.85rem;
+  left: var(--rail);
+  width: 1px;
+  background: #537962;
+  transform-origin: top;
+}
+
+.timeline li::before {
+  content: "";
+  position: absolute;
+  top: .15rem;
+  left: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  width: var(--marker);
+  height: var(--marker);
+  border: 1px solid #3e624d;
+  border-radius: 50%;
+  background: radial-gradient(circle, #3e624d 22%, var(--cream) 26%);
+}
+
+.timeline li:nth-child(2)::before {
+  background: linear-gradient(90deg, #3e624d 50%, var(--cream) 50%);
+  transform: rotate(-35deg);
+}
+
+.timeline li:last-child::before { background: var(--forest); }
+.timeline h3 { margin: 0; font-size: clamp(1.15rem, 2vw, 1.65rem); line-height: 1.22; }
+.timeline p { max-width: 46ch; margin: .55rem 0 0; color: #415f50; }
+
+.invitation {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  place-content: center;
+  gap: 2rem;
+  min-height: min(74svh, 48rem);
+  padding: clamp(4.25rem, 9vw, 9rem) var(--gutter);
+  background: #183f35;
+  color: #f6f5ed;
+  text-align: center;
+}
+
+.invitation::before, .invitation::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 65%;
+  height: 160%;
+  top: -25%;
+  background: radial-gradient(circle, #adcc8c80 1.05px, transparent 1.25px) 0 0 / 9px 9px;
+  mask-image: radial-gradient(ellipse, black, transparent 68%);
+  pointer-events: none;
+}
+
+.invitation::before { left: -37%; transform: rotate(-27deg); }
+.invitation::after { right: -37%; transform: rotate(27deg); }
+.invitation h2 { font-size: clamp(2.8rem, 8vw, 8.75rem); line-height: 1; }
+.line { display: block; overflow: hidden; padding: .05em; }
+.line > span { display: inline-block; }
+.line:nth-child(2) { color: var(--lime); font: 700 .9em/.95 "Segoe UI", sans-serif; letter-spacing: -.075em; }
+.links { display: flex; align-items: center; justify-content: center; gap: 1.3rem; flex-wrap: wrap; }
+.links a { font-weight: 650; }
+.links a:focus-visible { outline: 2px solid var(--lime); outline-offset: .3rem; }
+.primary, .secondary { display: inline-flex; align-items: center; gap: .75rem; min-height: 2.8rem; }
+.primary {
+  padding: .75rem 1.25rem;
+  border-radius: 2rem;
+  background: var(--lime);
+  color: var(--forest);
+  text-decoration: none;
+}
+.secondary { color: inherit; text-underline-offset: .3em; }
+.links a span { transition: transform .25s ease; }
+.primary:is(:hover,:focus-visible) span { transform: translateY(.15rem); }
+.secondary:is(:hover,:focus-visible) span { transform: translate(.12rem,-.12rem); }
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .timeline li { view-timeline-name: --membership; }
+    .timeline li::after, .timeline li h3, .timeline li p {
+      animation: copy-in linear both;
+      animation-timeline: --membership;
+      animation-range: entry 0% cover 33%;
+    }
+    .timeline li::after { animation-name: draw-line; }
+    .invitation { view-timeline-name: --invite; }
+    .line > span {
+      animation: lift-in linear both;
+      animation-timeline: --invite;
+      animation-range: entry 0% cover 45%;
+    }
+    .line:nth-child(2) > span { animation-range: entry 12% cover 48%; }
+  }
+}
+
+@keyframes copy-in { from { opacity: .55; transform: translateY(.65rem); } }
+@keyframes draw-line { from { transform: scaleY(.08); } }
+@keyframes lift-in { from { transform: translateY(105%) rotate(2deg); } }
+
+@media (max-width: 680px) {
+  .story { grid-template-columns: minmax(0, 1fr); }
+  .timeline li { padding-left: 2.6rem; }
+  .invitation { min-height: 55svh; }
+  .links { gap: .65rem 1.2rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .links a span { transition: none; }
+}

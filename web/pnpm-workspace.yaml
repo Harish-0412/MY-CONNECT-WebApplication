@@ -1,4 +1,6 @@
 allowBuilds:
+  '@firebase/util': false
+  protobufjs: false
   sharp: true
 
 # The reviewed, integrity-locked Next 16.5.1 release was published on the day

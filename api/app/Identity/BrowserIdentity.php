@@ -12,7 +12,7 @@ final class BrowserIdentity
     public function signIn(Request $request, User $user, bool $mfa = false): void
     {
         Auth::guard('web')->login($user);
-        $request->session()->forget(['identity.challenge', 'identity.demo', 'identity.enrollment_until']);
+        $request->session()->forget(['identity.challenge', 'identity.demo', 'identity.enrollment_until', 'identity.firebase_expires_at']);
         $request->session()->regenerate();
         $this->recordProof($request, $user, $mfa);
     }

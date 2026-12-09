@@ -4,7 +4,7 @@ The Laravel API and Next.js workspace support account activation and recovery, a
 
 ## Start locally
 
-The [branch CRM guide](docs/branch-crm.md) covers customer search, lead intake, timelines, phone-key configuration and rotation.
+The [branch CRM guide](docs/branch-crm.md) covers customer search, lead intake, timelines, phone-key configuration and rotation. The [Tier 2 operations guide](docs/tier2-operations.md) covers spreadsheet import, the assignment queue, and privacy requests. The [staging readiness guide](docs/staging-readiness.md) lists the secret-store references, the live checks and the Super Admin sign-offs.
 
 Use Node.js 24 and Docker with the Compose plugin. Run from the project root.
 
@@ -71,3 +71,9 @@ docker compose -p my-connect-staging --env-file .env.staging -f compose.yaml -f 
 ~~~
 
 Check that the dashboard loads over HTTPS, GET /up returns 200, GET /api/v1/capabilities returns demo_sessions: false, and GET /api/v1/me returns 401 with a fresh browser. The hosted staging check requires a provisioned target. Keep provider credentials in environment-specific secret storage once a provider account is provisioned.
+
+## GitHub Pages frontend
+
+Build the public demo with `NEXT_PUBLIC_PAGES_PREVIEW=true pnpm --dir web build` from the repository root. The export is in `web/out`. The default base path is `/MY-CONNECT-WebApplication`. Set `PAGES_BASE_PATH` during the build if the Pages site uses a different path.
+
+Publish the contents of `web/out` and a `.nojekyll` file to the root of the `gh-pages` branch, then select that branch as the Pages publishing source. The public demo works with synthetic records in the browser. Role switching and edits are available during a visit. Reloading resets the sample records, and connected account workflows run through the Laravel deployment.

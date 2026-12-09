@@ -1,0 +1,70 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  height: 4.6rem;
+  pointer-events: none;
+}
+.nav { height: 100%; display: grid; place-items: center; position: relative; }
+.capsule, .panel, .help {
+  pointer-events: auto;
+  background: #fff;
+  border: 1px solid #c9d1ca;
+  color: #172e27;
+  box-shadow: 0 4px 18px #173c2912;
+}
+.capsule {
+  display: flex;
+  align-items: stretch;
+  position: relative;
+  border-radius: 2rem;
+}
+.nav a, .menu summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.8rem;
+  padding: 0 clamp(.85rem, 1.35vw, 1.4rem);
+  font: 550 .9rem/1.2 "Segoe UI", system-ui, sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color .18s ease, color .18s ease;
+}
+.capsule > * + * { border-inline-start: 1px solid #d8dfd9; }
+.nav .brand { border-radius: 2rem 0 0 2rem; gap: .5rem; font-weight: 800; letter-spacing: -.045em; }
+.brand img { display: block; mix-blend-mode: multiply; }
+.nav .signIn { border-radius: 0 2rem 2rem 0; gap: .45rem; background: #e8f3cf; }
+.nav .help {
+  position: absolute; right: var(--gutter);
+  gap: .5rem; min-height: 2.2rem; padding-inline: .75rem; border-radius: 2rem;
+  font: 600 .7rem/1.2 ui-monospace, Consolas, monospace;
+  text-transform: uppercase; letter-spacing: .05em;
+}
+.nav a:hover, .menu summary:hover { background: #e2ecd9; color: #102e20; }
+.nav :is(a, summary):focus-visible { outline: 3px solid #246446; outline-offset: -4px; }
+.nav a > span { transition: transform .2s ease; }
+.signIn:hover span { transform: translate(2px,-2px); }
+.menu { display: none; }
+.menu summary { cursor: pointer; gap: .5rem; list-style: none; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary span {
+  width: .45rem; height: .45rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg); transition: transform .18s ease;
+}
+.menu[open] summary span { transform: translateY(1px) rotate(225deg); }
+.panel {
+  position: absolute; top: calc(100% + .45rem); inset-inline: 0;
+  display: grid; padding: .35rem; border-radius: 1rem;
+  max-height: calc(100dvh - 5rem); overflow-y: auto;
+  animation: open-menu .18s ease-out;
+}
+.panel a { justify-content: flex-start; border-radius: .6rem; }
+@keyframes open-menu { from { opacity: 0; transform: translateY(-.3rem); } }
+@media (max-width: 53.999rem) {
+  .header { height: 4rem; }
+  .nav .sectionLink, .nav .help { display: none; }
+  .menu { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav *, .nav *::before { animation: none; transition: none; }
+}

@@ -6,6 +6,8 @@ x-api: &api
     APP_NAME: "MY CONNECT"
     APP_KEY: "${APP_KEY:?Configure APP_KEY}"
     APP_DEBUG: "false"
+    CRM_PHONE_INDEX_KEY: "${CRM_PHONE_INDEX_KEY:-}"
+    CRM_PHONE_INDEX_VERSION: "${CRM_PHONE_INDEX_VERSION:-1}"
     LOG_CHANNEL: stderr
     DB_CONNECTION: mysql
     DB_HOST: mysql
@@ -38,6 +40,8 @@ x-api: &api
     IDENTITY_MIN_PASSWORD_LENGTH: "${IDENTITY_MIN_PASSWORD_LENGTH:-12}"
     WORKFORCE_EXTENSION_START: "${WORKFORCE_EXTENSION_START:-1000}"
     WORKFORCE_EXTENSION_END: "${WORKFORCE_EXTENSION_END:-999999}"
+    WORKFORCE_STREAM_SECONDS: "${WORKFORCE_STREAM_SECONDS:-25}"
+    WORKFORCE_STREAM_POLL_MS: "${WORKFORCE_STREAM_POLL_MS:-400}"
     FILESYSTEM_DISK: s3
     AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID:?Configure AWS_ACCESS_KEY_ID}"
     AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:?Configure AWS_SECRET_ACCESS_KEY}"
@@ -107,6 +111,18 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  realtime:
+    <<: *api
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1/up') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
   scheduler:
     <<: *api
     user: www-data
@@ -134,6 +150,8 @@ services:
       - caddy-config:/config
     depends_on:
       api:
+        condition: service_healthy
+      realtime:
         condition: service_healthy
       web:
         condition: service_healthy

@@ -18,6 +18,8 @@ services:
     environment: *staging-environment
   worker:
     environment: *staging-environment
+  realtime:
+    environment: *staging-environment
   scheduler:
     environment: *staging-environment
   gateway:

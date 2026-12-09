@@ -11,7 +11,12 @@ use stdClass;
 
 final class EmployeeLifecycle
 {
-    public function __construct(private WorkforceAccess $access, private InvitationService $invitations) {}
+    public function __construct(
+        private WorkforceAccess $access,
+        private InvitationService $invitations,
+        private WorkforceEvents $events,
+        private PrivilegedAudit $audit,
+    ) {}
 
     public function invite(User $actor, array $input): string
     {
@@ -19,7 +24,11 @@ final class EmployeeLifecycle
             $manager = $this->lockManager($actor);
             $scope = $this->validateScope($manager, $input);
 
-            return $this->createPending($manager->organization_id, $input['name'], $input['email'], $scope);
+            $id = $this->createPending($manager->organization_id, $input['name'], $input['email'], $scope);
+            $target = (object) (['id' => $id, 'organization_id' => $manager->organization_id] + $scope);
+            $this->audit->record($manager, $target, 'employee.invited', 'Employee onboarding');
+
+            return $id;
         }, 3);
     }
 
@@ -33,9 +42,22 @@ final class EmployeeLifecycle
             $user = User::whereKey($employee->user_id)->lockForUpdate()->firstOrFail();
             $changed = $employee->branch_id !== $scope['branch_id'] || $employee->team_id !== $scope['team_id']
                 || $employee->role !== $scope['role'];
+            $oldEndpoint = $employee->endpoint === null ? null : Crypt::decryptString($employee->endpoint);
+            $endpointChanged = $oldEndpoint !== ($input['endpoint'] ?? null);
+            $reason = $input['reason'] ?? null;
+            if (($changed || $endpointChanged) && $reason === null) {
+                throw ValidationException::withMessages(['reason' => 'Explain the access or call endpoint change.']);
+            }
             if ($changed) {
                 $this->recordMembership($id, $scope);
                 $user->session_version++;
+                $this->events->append($manager, $employee, $scope, WorkforceEvents::SCOPE_CHANGED, $user->session_version);
+                $this->audit->record($manager, $employee, 'employee.scope_changed', $reason);
+            }
+            if ($endpointChanged) {
+                $this->audit->record($manager, $employee, 'employee.endpoint_changed', $reason);
+            } else {
+                $scope['endpoint'] = $employee->endpoint;
             }
             $user->name = $input['name'];
             $user->save();
@@ -46,28 +68,62 @@ final class EmployeeLifecycle
         }, 3);
     }
 
-    public function deactivate(User $actor, string $id, int $revision): void
+    public function deactivate(User $actor, string $id, int $revision, string $reason): void
     {
-        DB::transaction(function () use ($actor, $id, $revision): void {
-            $employee = $this->managed($this->lockManager($actor), $id, lock: true);
-            $this->checkRevision($employee, $revision);
-            DB::table('employees')->where('id', $id)->update(['active' => false, 'revision' => $employee->revision + 1]);
-            DB::table('employee_memberships')->where('employee_id', $id)->whereNull('ended_at')
-                ->update(['ended_at' => now('UTC')->format('Y-m-d H:i:s.u')]);
-            DB::table('extension_reservations')->where('employee_id', $id)->whereNull('retired_at')
-                ->update(['retired_at' => now('UTC')]);
-            DB::table('employee_invitations')->where('employee_id', $id)->whereNull('accepted_at')->delete();
-            $user = User::whereKey($employee->user_id)->lockForUpdate()->firstOrFail();
-            $user->forceFill(['session_version' => $user->session_version + 1, 'remember_token' => null])->save();
-            DB::table('password_reset_tokens')->where('email', $user->email)->delete();
+        DB::transaction(function () use ($actor, $id, $revision, $reason): void {
+            $manager = $this->lockManager($actor);
+            $employee = $this->managed($manager, $id, lock: true);
+            $this->retire($manager, $employee, $revision, $reason);
         }, 3);
+    }
+
+    public function deactivateSuperAdmin(User $actor, string $id, int $revision, string $reason): void
+    {
+        DB::transaction(function () use ($actor, $id, $revision, $reason): void {
+            $manager = $this->access->lockActor($actor);
+            abort_unless($manager->role === 'super_admin', 403);
+            $employee = DB::table('employees')->where('organization_id', $manager->organization_id)
+                ->where('role', 'super_admin')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($employee, 404);
+            $this->retire($manager, $employee, $revision, $reason);
+        }, 3);
+    }
+
+    private function retire(stdClass $manager, stdClass $employee, int $revision, string $reason): void
+    {
+        $this->checkRevision($employee, $revision);
+        $user = User::whereKey($employee->user_id)->lockForUpdate()->firstOrFail();
+        if ($employee->role === 'super_admin' && $user->email_verified_at !== null && $user->mfa_confirmed_at !== null) {
+            $remaining = DB::table('employees')->join('users', 'users.id', '=', 'employees.user_id')
+                ->where('employees.organization_id', $employee->organization_id)
+                ->where('employees.role', 'super_admin')->where('employees.active', true)
+                ->where('employees.id', '!=', $employee->id)->whereNotNull('users.email_verified_at')
+                ->whereNotNull('users.mfa_confirmed_at')->lockForUpdate()->first(['employees.id']);
+            if (! $remaining) {
+                throw new LastActiveSuperAdmin;
+            }
+        }
+        $id = $employee->id;
+        DB::table('employees')->where('id', $id)->update(['active' => false, 'revision' => $employee->revision + 1]);
+        DB::table('employee_memberships')->where('employee_id', $id)->whereNull('ended_at')
+            ->update(['ended_at' => now('UTC')->format('Y-m-d H:i:s.u')]);
+        DB::table('extension_reservations')->where('employee_id', $id)->whereNull('retired_at')
+            ->update(['retired_at' => now('UTC')]);
+        DB::table('employee_invitations')->where('employee_id', $id)->whereNull('accepted_at')->delete();
+        $user->forceFill(['session_version' => $user->session_version + 1, 'remember_token' => null])->save();
+        DB::table('password_reset_tokens')->where('email', $user->email)->delete();
+        $this->events->append($manager, $employee, null, WorkforceEvents::OFFBOARDED, $user->session_version);
+        $this->audit->record($manager, $employee,
+            $employee->role === 'super_admin' ? 'super_admin.deactivated' : 'employee.deactivated', $reason);
     }
 
     public function resend(User $actor, string $id): void
     {
         DB::transaction(function () use ($actor, $id): void {
-            $employee = $this->managed($this->lockManager($actor), $id, lock: true);
+            $manager = $this->lockManager($actor);
+            $employee = $this->managed($manager, $id, lock: true);
             $this->invitations->issue($employee, User::whereKey($employee->user_id)->firstOrFail());
+            $this->audit->record($manager, $employee, 'employee.invitation_resent', 'Replacement onboarding invitation');
         }, 3);
     }
 
@@ -101,9 +157,8 @@ final class EmployeeLifecycle
 
     private function lockManager(User $user): stdClass
     {
-        $employee = DB::table('employees')->where('user_id', $user->id)->lockForUpdate()->first();
-        abort_unless($employee?->active && $this->access->manageableRoles($employee) !== [], 403);
-        abort_unless((int) User::whereKey($user->id)->value('session_version') === $user->session_version, 401);
+        $employee = $this->access->lockActor($user);
+        abort_unless($this->access->manageableRoles($employee) !== [], 403);
 
         return $employee;
     }
@@ -116,9 +171,8 @@ final class EmployeeLifecycle
     private function validateScope(stdClass $actor, array $input): array
     {
         abort_unless(in_array($input['role'], $this->access->manageableRoles($actor), true), 403);
-        $branch = DB::table('branches')->where('organization_id', $actor->organization_id)
-            ->where('id', $input['branch_id'])->first();
-        if (! $branch || ($actor->branch_id !== null && $actor->branch_id !== $branch->id)) {
+        $branch = $this->access->branches($actor)->where('id', $input['branch_id'])->first();
+        if (! $branch) {
             throw ValidationException::withMessages(['branch_id' => 'Choose a branch in your management scope.']);
         }
 

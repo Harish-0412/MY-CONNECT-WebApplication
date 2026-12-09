@@ -7,4 +7,6 @@ return [
     'minimum_password_length' => (int) env('IDENTITY_MIN_PASSWORD_LENGTH', 12),
     'extension_start' => (int) env('WORKFORCE_EXTENSION_START', 1000),
     'extension_end' => (int) env('WORKFORCE_EXTENSION_END', 999999),
+    'stream_seconds' => (int) env('WORKFORCE_STREAM_SECONDS', 25),
+    'stream_poll_ms' => (int) env('WORKFORCE_STREAM_POLL_MS', 400),
 ];

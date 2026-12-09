@@ -26,6 +26,47 @@ Artisan::command('workforce:bootstrap {organization} {timezone} {name} {email}',
     return 0;
 })->purpose('Create an organization and queue an invitation for its first administrator');
 
+Artisan::command('workforce:cancel-bootstrap {organization_id} {reason}', function (): int {
+    $input = Validator::make($this->arguments(), ['organization_id' => ['required', 'string', 'max:48'],
+        'reason' => ['required', 'string', 'max:500']])->validate();
+    $removed = DB::transaction(function () use ($input): bool {
+        $id = $input['organization_id'];
+        $organization = DB::table('organizations')->where('id', $id)->lockForUpdate()->first();
+        if (! $organization || DB::table('branches')->where('organization_id', $id)->exists()
+            || DB::table('privileged_audit')->where('organization_id', $id)->exists()) {
+            return false;
+        }
+        $staff = DB::table('employees')->where('organization_id', $id)->lockForUpdate()->get();
+        $initial = $staff->first();
+        if ($staff->count() !== 1 || $initial->role !== 'super_admin' || ! $initial->active || $initial->revision != 1) {
+            return false;
+        }
+        $invitation = DB::table('employee_invitations')->where('employee_id', $initial->id)->lockForUpdate()->first();
+        $user = User::whereKey($initial->user_id)->lockForUpdate()->firstOrFail();
+        if (! $invitation || $invitation->accepted_at !== null || $user->email_verified_at !== null) {
+            return false;
+        }
+        DB::table('privileged_audit')->insert(['entry_key' => (string) Str::ulid(), 'organization_id' => $id,
+            'structure_type' => 'organization', 'structure_id' => $id, 'action' => 'organization.bootstrap_cancelled',
+            'reason' => $input['reason'], 'occurred_at' => now('UTC')]);
+        DB::table('employee_invitations')->where('employee_id', $initial->id)->delete();
+        DB::table('employee_memberships')->where('employee_id', $initial->id)->delete();
+        DB::table('employees')->where('id', $initial->id)->delete();
+        $user->delete();
+        DB::table('organizations')->where('id', $id)->delete();
+
+        return true;
+    }, 3);
+    if (! $removed) {
+        $this->error('Choose an unused organization with only its original, unaccepted administrator invitation.');
+
+        return 1;
+    }
+    $this->info('Organization bootstrap cancelled.');
+
+    return 0;
+})->purpose('Remove an unused organization and cancel its initial invitation');
+
 Artisan::command('workforce:add-team {organization_id} {branch} {team}', function (): int {
     $input = Validator::make($this->arguments(), [
         'organization_id' => ['required', 'string', 'max:48'], 'branch' => ['required', 'string', 'max:150'],

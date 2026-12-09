@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MY CONNECT Workspace API
-  version: 0.2.0
+  version: 0.5.0
   description: >
     Same-origin browser API. Organization, branch, team and own-work scopes derive
     from the authenticated employee. Clients cannot select scope via headers or
@@ -362,7 +362,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/Revision' }
+            schema: { $ref: '#/components/schemas/Deactivation' }
       responses:
         '204': { description: Employee deactivated and extension retired }
         '409': { $ref: '#/components/responses/Error' }
@@ -374,6 +374,351 @@ paths:
       responses:
         '202': { description: A replacement invitation was queued }
         '409': { $ref: '#/components/responses/Error' }
+  /api/v1/workforce/events:
+    get:
+      operationId: streamWorkforceEvents
+      summary: Subscribe to private workforce notifications
+      description: >
+        A same-origin server-sent event stream. The ready event starts the stream.
+        A workforce-change event contains only the event type, employee ID and UTC
+        event time visible in the subscriber's current scope. The access-revoked
+        event is terminal. Last-Event-ID resumes an opaque cursor for the same
+        employee and access version.
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          schema: { type: string }
+      responses:
+        '200':
+          description: Server-sent event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/workspace/{employee}:
+    parameters: [{ $ref: '#/components/parameters/EmployeeId' }]
+    get:
+      operationId: directoryMember
+      summary: Read a visible directory member
+      responses:
+        '200':
+          description: Read a visible directory member
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/DirectoryMember' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/contacts:
+    get:
+      operationId: crmContacts
+      summary: Search visible branch contacts
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { name: q, in: query, schema: { type: string, maxLength: 150 } }
+      responses:
+        '200':
+          description: Search visible branch contacts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CrmContact' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/contacts/{id}:
+    get:
+      operationId: crmContact
+      summary: Read a contact and its visible enquiries
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Page' }
+      responses:
+        '200':
+          description: Read a contact and its visible enquiries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmContactProfile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/owners:
+    get:
+      operationId: crmOwners
+      summary: Choose an active assignee in the selected branch
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { name: q, in: query, schema: { type: string, maxLength: 150 } }
+        - { name: branch_id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Choose an active assignee in the selected branch
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CrmOwner' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/leads:
+    post:
+      operationId: crmIntake
+      summary: Open an enquiry for a new or existing branch contact
+      parameters:
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmIntake' }
+      responses:
+        '201':
+          description: Open an enquiry for a new or existing branch contact
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmIntakeResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/leads/{id}:
+    get:
+      operationId: crmLead
+      summary: Read a lead and its timeline
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Page' }
+      responses:
+        '200':
+          description: Read a lead and its timeline
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmLeadProfile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/leads/{id}/notes:
+    post:
+      operationId: crmNote
+      summary: Append a note to a visible lead
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmNote' }
+      responses:
+        '200':
+          description: Append a note to a visible lead
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmNoteResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/organization:
+    get:
+      operationId: organizationStructure
+      summary: Read the visible organization hierarchy
+      responses:
+        '200':
+          description: Read the visible organization hierarchy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/OrganizationStructure' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: updateOrganization
+      summary: Update organization settings
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrganizationSettings' }
+      responses:
+        '204': { description: Update organization settings }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/organization/{kind}:
+    parameters: [{ $ref: '#/components/parameters/StructureKind' }]
+    post:
+      operationId: createStructureItem
+      summary: Create a hierarchy item
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StructureCreate' }
+      responses:
+        '201':
+          description: Create a hierarchy item
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CreatedId' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/organization/{kind}/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/StructureKind' }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: structureItem
+      summary: Read a visible hierarchy item
+      responses:
+        '200':
+          description: Read a visible hierarchy item
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/StructureItem' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: updateStructureItem
+      summary: Update a hierarchy item
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StructureUpdate' }
+      responses:
+        '204': { description: Update a hierarchy item }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteStructureItem
+      summary: Remove an unused hierarchy item
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Deactivation' }
+      responses:
+        '204': { description: Remove an unused hierarchy item }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/governance/administrators:
+    get:
+      operationId: listSuperAdministrators
+      parameters: [{ $ref: '#/components/parameters/Page' }]
+      responses:
+        '200':
+          description: Super Admins in the current organization
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/SuperAdministrator' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: inviteSuperAdministrator
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/OperatorReason'
+                - type: object
+                  required: [name, email]
+                  properties:
+                    name: { type: string, maxLength: 150 }
+                    email: { type: string, format: email }
+      responses:
+        '201':
+          description: A separate administrator was invited to the current organization
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [id]
+                    properties:
+                      id: { type: string }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/governance/administrators/{employee}/resend:
+    parameters: [{ $ref: '#/components/parameters/EmployeeId' }]
+    post:
+      operationId: resendSuperAdministratorInvitation
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OperatorReason' }
+      responses:
+        '202': { description: Replacement invitation queued }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/governance/administrators/{employee}/deactivate:
+    parameters: [{ $ref: '#/components/parameters/EmployeeId' }]
+    post:
+      operationId: deactivateSuperAdministrator
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Deactivation' }
+      responses:
+        '204': { description: Super Admin deactivated and access revoked }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/governance/audit:
+    get:
+      operationId: listPrivilegedAudit
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - name: target_employee_id
+          in: query
+          schema: { type: string, maxLength: 48 }
+      responses:
+        '200':
+          description: Privileged audit records for Super Admins in the current organization
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/PrivilegedAuditEntry' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        '403': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     sessionCookie:
@@ -382,6 +727,15 @@ components:
       name: my_connect_session
       description: HttpOnly and SameSite=Lax. Secure on staging.
   parameters:
+    StructureKind:
+      name: kind
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/StructureKind' }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 1000000 }
     EmployeeId:
       name: employee
       in: path
@@ -417,6 +771,199 @@ components:
             properties:
               error: { $ref: '#/components/schemas/ApiError' }
   schemas:
+    CrmContact:
+      type: object
+      required: [id, name, branch_id, branch]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        branch_id: { type: string }
+        branch: { type: string }
+    CrmLeadSummary:
+      type: object
+      required: [id, title, created_at]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        created_at: { type: string, format: date-time }
+    CrmLeadEvent:
+      type: object
+      required: [id, kind, actor_name, note, occurred_at]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [lead.created, note.added] }
+        actor_name: { type: string }
+        note: { type: [string, 'null'] }
+        occurred_at: { type: string, format: date-time }
+    CrmContactProfile:
+      type: object
+      required: [id, name, branch_id, branch, leads, meta]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        branch_id: { type: string }
+        branch: { type: string }
+        leads: { type: array, items: { $ref: '#/components/schemas/CrmLeadSummary' } }
+        meta: { $ref: '#/components/schemas/Pagination' }
+    CrmLeadProfile:
+      type: object
+      required: [id, title, contact_id, contact_name, branch, owner, timeline, meta]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        contact_id: { type: string }
+        contact_name: { type: string }
+        branch: { type: string }
+        owner: { type: [string, 'null'] }
+        timeline: { type: array, items: { $ref: '#/components/schemas/CrmLeadEvent' } }
+        meta: { $ref: '#/components/schemas/Pagination' }
+    CrmOwner:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    CrmIntake:
+      type: object
+      required: [request_id, title, branch_id]
+      properties:
+        request_id: { type: string, format: uuid }
+        title: { type: string, maxLength: 180 }
+        branch_id: { type: string }
+        owner_id: { type: [string, 'null'] }
+        contact_id: { type: string }
+        name: { type: string }
+        phone: { type: string }
+        country: { type: string, minLength: 2, maxLength: 2 }
+      oneOf:
+        - required: [contact_id]
+          not: { anyOf: [{ required: [name] }, { required: [phone] }, { required: [country] }] }
+        - required: [name, phone, country]
+          not: { required: [contact_id] }
+    CrmIntakeResult:
+      type: object
+      required: [id, contact_id]
+      properties:
+        id: { type: string }
+        contact_id: { type: string }
+    CrmNote:
+      type: object
+      required: [request_id, note]
+      properties:
+        request_id: { type: string, format: uuid }
+        note: { type: string, maxLength: 2000 }
+    CrmNoteResult:
+      type: object
+      required: [saved]
+      properties:
+        saved: { type: boolean }
+    StructureKind:
+      type: string
+      enum: [branches, departments, teams]
+    CreatedId:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+    StructureItem:
+      type: object
+      required: [id, name, revision]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        revision: { type: integer }
+        branch_id: { type: string }
+        department_id: { type: [string, 'null'] }
+    OrganizationStructure:
+      type: object
+      required: [organization, branches, departments, teams]
+      properties:
+        organization:
+          allOf:
+            - { $ref: '#/components/schemas/StructureItem' }
+            - type: object
+              required: [timezone]
+              properties:
+                timezone: { type: string }
+        branches: { type: array, items: { $ref: '#/components/schemas/StructureItem' } }
+        departments: { type: array, items: { $ref: '#/components/schemas/StructureItem' } }
+        teams: { type: array, items: { $ref: '#/components/schemas/StructureItem' } }
+    StructureWrite:
+      type: object
+      required: [name, reason]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 150 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    OrganizationSettings:
+      allOf:
+        - { $ref: '#/components/schemas/StructureWrite' }
+        - { $ref: '#/components/schemas/Revision' }
+        - type: object
+          required: [timezone]
+          properties:
+            timezone: { type: string, description: IANA time zone }
+    StructureCreate:
+      allOf:
+        - { $ref: '#/components/schemas/StructureWrite' }
+        - type: object
+          properties:
+            branch_id: { type: string, description: Required for departments and teams }
+            department_id: { type: [string, 'null'], description: Optional for teams }
+    StructureUpdate:
+      allOf:
+        - { $ref: '#/components/schemas/StructureWrite' }
+        - { $ref: '#/components/schemas/Revision' }
+        - type: object
+          properties:
+            department_id: { type: [string, 'null'], description: Teams only. Omit to retain the current department. }
+    Pagination:
+      type: object
+      required: [page, per_page, total]
+      properties:
+        page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+    OperatorReason:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    Deactivation:
+      allOf:
+        - $ref: '#/components/schemas/Revision'
+        - $ref: '#/components/schemas/OperatorReason'
+    SuperAdministrator:
+      type: object
+      required: [id, name, email, revision, status]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        revision: { type: integer }
+        status: { type: string, enum: [invited, mfa_pending, ready, deactivated] }
+    PrivilegedAuditEntry:
+      type: object
+      required: [id, actor_employee_id, actor_role, action, target_employee_id, target_type, target_id, reason, occurred_at, scope]
+      properties:
+        id: { type: string }
+        actor_employee_id: { type: [string, 'null'] }
+        actor_role:
+          anyOf:
+            - $ref: '#/components/schemas/Role'
+            - type: 'null'
+        action: { type: string }
+        target_employee_id: { type: [string, 'null'] }
+        target_type: { type: string, enum: [employee, organization, branches, departments, teams] }
+        target_id: { type: string }
+        reason: { type: string }
+        occurred_at: { type: string, format: date-time }
+        scope:
+          type: object
+          required: [organization_id, branch_id, team_id]
+          properties:
+            organization_id: { type: string }
+            branch_id: { type: [string, 'null'] }
+            team_id: { type: [string, 'null'] }
     PasswordLinkInput:
       type: object
       required: [token, password, password_confirmation]
@@ -438,6 +985,7 @@ components:
         branch_id: { type: string }
         team_id: { type: [string, 'null'] }
         endpoint: { type: [string, 'null'] }
+        reason: { type: string, minLength: 1, maxLength: 500, description: Required when changing access scope or the call endpoint }
     ManagedEmployee:
       type: object
       required: [id, name, role, branch_id, team_id, extension, revision, status]
@@ -505,7 +1053,7 @@ components:
             team_name: { type: [string, 'null'] }
         permissions:
           type: array
-          items: { type: string, enum: [workspace.read, directory.read, workforce.manage] }
+          items: { type: string, enum: [workspace.read, directory.read, structure.read, organization.manage, branches.manage, teams.manage, workforce.manage, governance.manage, governance.audit.read, crm.read, crm.intake] }
     DirectoryPage:
       type: object
       required: [data, meta]
@@ -538,7 +1086,7 @@ components:
       properties:
         code:
           type: string
-          enum: [BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, METHOD_NOT_ALLOWED, CONFLICT, CSRF_TOKEN_MISMATCH, VALIDATION_FAILED, RATE_LIMITED, SERVICE_UNAVAILABLE, INTERNAL_ERROR]
+          enum: [BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, METHOD_NOT_ALLOWED, CONFLICT, STRUCTURE_IN_USE, LAST_ACTIVE_SUPER_ADMIN, CSRF_TOKEN_MISMATCH, VALIDATION_FAILED, RATE_LIMITED, SERVICE_UNAVAILABLE, INTERNAL_ERROR]
         message: { type: string }
         fields:
           type: object

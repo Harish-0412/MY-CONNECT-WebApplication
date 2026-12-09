@@ -125,6 +125,14 @@ tbody tr:hover { background: #fafbf8; }
 .empty-state, .pagination { margin: 0; padding: 1rem 1.25rem; border-top: 1px solid var(--line); }
 .pagination { display: flex; justify-content: flex-end; align-items: center; gap: .65rem; }
 
+.management-body { padding: 1rem 1.25rem; }
+.management-body h3 { margin: .65rem 0; }
+.management-body label, .workforce-fields > label { display: grid; gap: .35rem; font-weight: 650; }
+.structure-list { padding: 0; margin: 0 0 1rem; list-style: none; }
+.structure-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: .65rem 0; border-bottom: 1px solid var(--line); }
+.structure-list small, #audit small { display: block; color: var(--muted); }
+.panel-refresh { margin: .8rem 1.25rem; }
+
 @media (max-width: 700px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   .sidebar { flex-direction: row; align-items: center; gap: .5rem; padding: .4rem .65rem; border-right: 0; border-bottom: 1px solid var(--line); }

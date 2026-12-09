@@ -9,6 +9,7 @@ import Workforce from "./workforce";
 import Organization from "./organization";
 import { Administrators, Audit } from "./governance";
 import Customers from "./customers";
+import CatalogSettings from "./catalog-settings";
 
 const columns: Column<DirectoryMember>[] = [
   { key: "name", label: "Name", cell: (row) => row.name },
@@ -122,7 +123,8 @@ export default function LiveWorkspace() {
   const administrators = section === "administrators" && session.permissions.includes("governance.manage");
   const audit = section === "audit" && session.permissions.includes("governance.audit.read");
   const customers = (section === "customers" || section.startsWith("customers/")) && session.permissions.includes("crm.read");
-  const overview = !organization && !administrators && !audit && !customers;
+  const catalog = section === "catalog" && session.permissions.includes("crm.intake");
+  const overview = !organization && !administrators && !audit && !customers && !catalog;
 
   return (
     <>
@@ -137,6 +139,7 @@ export default function LiveWorkspace() {
             <a href="#workspace">Overview</a>
             <a href="#directory">Directory</a>
             {session.permissions.includes("crm.read") && <a href="#customers">Customer directory</a>}
+            {session.permissions.includes("crm.intake") && <a href="#catalog">CRM settings</a>}
             {session.permissions.includes("structure.read") && <a href="#organization">Organization structure</a>}
             {session.permissions.includes("workforce.manage") && <a href="#workforce">Employee management</a>}
             {session.permissions.includes("governance.manage") && <a href="#administrators">Administrators</a>}
@@ -167,6 +170,7 @@ export default function LiveWorkspace() {
           {administrators && <Administrators onSessionExpired={signedOut} />}
           {audit && <Audit onSessionExpired={signedOut} />}
           {customers && <Customers key={section} path={section} manage={session.permissions.includes("crm.intake")} onSessionExpired={signedOut} />}
+          {catalog && <CatalogSettings ownBranch={session.scope.branch_id} onSessionExpired={signedOut} />}
         </main>
       </div>
     </>

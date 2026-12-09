@@ -19,6 +19,11 @@ export type CrmContact = components["schemas"]["CrmContact"];
 export type CrmContactProfile = components["schemas"]["CrmContactProfile"];
 export type CrmLeadProfile = components["schemas"]["CrmLeadProfile"];
 export type CrmIntake = components["schemas"]["CrmIntake"];
+export type CrmCatalogItem = components["schemas"]["CrmCatalogItem"];
+export type CrmCatalogKind = components["schemas"]["CrmCatalogKind"];
+export type CrmCatalogOptions = components["schemas"]["CrmCatalogOptions"];
+export type CrmEffectiveCatalog = components["schemas"]["CrmEffectiveCatalog"];
+export type CrmAttribution = components["schemas"]["CrmAttribution"];
 
 type OpenSession = operations["openDemoSession"]["requestBody"]["content"]["application/json"];
 type Capabilities = operations["capabilities"]["responses"][200]["content"]["application/json"];
@@ -81,6 +86,24 @@ const governancePath = "/api/v1/governance/";
 const administratorPath = (id: string) => governancePath + "administrators/" + encodeURIComponent(id);
 
 export const api = {
+  async crmCatalog(branch: string, fromStage?: string) {
+    const params = new URLSearchParams({ branch_id: branch });
+    if (fromStage) params.set("from_stage_id", fromStage);
+    return (await request<{ data: CrmEffectiveCatalog }>("/api/v1/crm/catalog?" + params)).data;
+  },
+  async crmCatalogSettings(branch: string) {
+    const query = branch ? "?" + new URLSearchParams({ branch_id: branch }) : "";
+    return (await request<{ data: CrmCatalogItem[] }>("/api/v1/crm/catalog-settings" + query)).data;
+  },
+  createCatalogItem(payload: Body<"crmCreateCatalogItem">) {
+    return mutate<{ data: Data<"crmCreateCatalogItem", 201> }>("/api/v1/crm/catalog-settings", payload);
+  },
+  updateCatalogItem(id: string, payload: Body<"crmUpdateCatalogItem">) {
+    return mutate<{ data: Data<"crmUpdateCatalogItem"> }>("/api/v1/crm/catalog-settings/" + encodeURIComponent(id), payload, "PATCH");
+  },
+  changeAttribution(id: string, payload: Body<"crmChangeAttribution">) {
+    return mutate<{ data: Data<"crmChangeAttribution"> }>("/api/v1/crm/leads/" + encodeURIComponent(id) + "/attribution", payload, "PATCH");
+  },
   contacts(page: number, q: string) {
     return request<PageResult<CrmContact>>("/api/v1/crm/contacts?" + new URLSearchParams({ page: String(page), q }));
   },

@@ -241,6 +241,28 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
     expect(denied.status()).toBe(403);
 
     await test.step("Open a branch enquiry and read its lead timeline as the assigned employee", async () => {
+      const settings = "/api/v1/crm/catalog-settings";
+      const openStage = await send(adminContext.request, baseURL!, settings, {
+        kind: "stage", label: "Open enquiry", options: { initial: true, next: [] },
+      });
+      expect(openStage.status()).toBe(201);
+      const openId = (await openStage.json()).data.id;
+      const qualified = await send(adminContext.request, baseURL!, settings, {
+        kind: "stage", label: "Qualified", options: { initial: false, next: [] },
+      });
+      expect(qualified.status()).toBe(201);
+      const updated = await send(adminContext.request, baseURL!, settings + "/" + openId, {
+        label: "Open enquiry", revision: 1, archived: false, options: { initial: true, next: [(await qualified.json()).data.id] },
+      }, "PATCH");
+      expect(updated.status()).toBe(200);
+
+      await managerPage.getByRole("link", { name: "CRM settings" }).click();
+      await managerPage.getByRole("combobox", { name: "Catalog" }).selectOption("source");
+      await managerPage.getByRole("button", { name: "Add entry" }).click();
+      await managerPage.getByLabel("Label", { exact: true }).fill("Branch event");
+      await managerPage.getByRole("button", { name: "Save entry" }).click();
+      await expect(managerPage.getByRole("button", { name: "Edit Branch event" })).toBeVisible();
+
       await managerPage.getByRole("link", { name: "Customer directory" }).click();
       await managerPage.getByRole("link", { name: "New customer enquiry" }).click();
       await managerPage.getByLabel("Contact name").fill("Customer " + run);
@@ -248,8 +270,12 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
       await managerPage.getByLabel("Contact phone").fill("(202) 555-0123");
       await managerPage.getByLabel("Enquiry title").fill("Service visit " + run);
       await managerPage.getByRole("combobox", { name: "Initial owner" }).selectOption({ label: employeeName });
+      await managerPage.getByRole("combobox", { name: "Lead source" }).selectOption({ label: "Branch event (Branch)" });
       await managerPage.getByRole("button", { name: "Open enquiry" }).click();
       await expect(managerPage.getByRole("heading", { name: "Service visit " + run })).toBeVisible();
+      await managerPage.getByRole("combobox", { name: "Move to stage" }).selectOption({ label: "Qualified (Organization)" });
+      await managerPage.getByRole("button", { name: "Save lead update" }).click();
+      await expect(managerPage.getByText("Lead updated", { exact: true })).toBeVisible();
       await managerPage.getByLabel("Timeline note").fill("Confirmed the visit");
       await managerPage.getByRole("button", { name: "Save note" }).click();
       await expect(managerPage.getByText("Confirmed the visit")).toBeVisible();
@@ -257,8 +283,37 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
       await employeePage.getByRole("link", { name: "Customer " + run }).click();
       await employeePage.getByRole("link", { name: "Service visit " + run }).click();
       await expect(employeePage.getByText("Confirmed the visit")).toBeVisible();
+      await expect(employeePage.getByText("Branch event", { exact: true })).toBeVisible();
       await expect(employeePage.getByRole("button", { name: "Save note" })).toHaveCount(0);
       await managerPage.getByRole("link", { name: "Employee management" }).click();
+    });
+
+    await test.step("Queue a private import, review rejected rows and replay the commit", async () => {
+      const request = managerContext.request;
+      await request.get("/sanctum/csrf-cookie");
+      const csrf = (await request.storageState()).cookies.find((cookie) => cookie.name === "XSRF-TOKEN")!;
+      const response = await request.post("/api/v1/crm/imports", {
+        headers: { Origin: baseURL!, Accept: "application/json", "X-XSRF-TOKEN": decodeURIComponent(csrf.value) },
+        multipart: {
+          branch_id: setup.branch_id, request_id: randomUUID(),
+          file: { name: "enquiries.csv", mimeType: "text/csv", buffer: Buffer.from(
+            "title,name,phone,country\nImported enquiry,Queued contact,2025550142,US\nInvalid,Missing phone,,US\n",
+          ) },
+        },
+      });
+      expect(response.status()).toBe(201);
+      const path = "/api/v1/crm/imports/" + (await response.json()).data.id;
+      const get = () => request.get(path, { headers: { Referer: managerPage.url(), Accept: "application/json" } });
+      await expect.poll(async () => (await (await get()).json()).data.status, { timeout: 25_000 }).toBe("ready");
+      const preview = (await (await get()).json()).data;
+      expect(preview.rows.map((row: { status: string }) => row.status)).toEqual(["ready", "invalid"]);
+      const payload = { revision: preview.revision };
+      const first = await send(request, baseURL!, path + "/commit", payload);
+      expect(first.status()).toBe(200);
+      const result = (await first.json()).data;
+      expect(result).toMatchObject({ created: 1, invalid: 1 });
+      const retry = await send(request, baseURL!, path + "/commit", payload);
+      expect((await retry.json()).data).toEqual(result);
     });
 
     await managerPage.getByRole("button", { name: employeeName }).click();

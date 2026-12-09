@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MY CONNECT Workspace API
-  version: 0.5.0
+  version: 0.7.0
   description: >
     Same-origin browser API. Organization, branch, team and own-work scopes derive
     from the authenticated employee. Clients cannot select scope via headers or
@@ -412,6 +412,185 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/DirectoryMember' }
         default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/catalog:
+    get:
+      operationId: crmCatalog
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, maxLength: 48 } }
+        - { name: from_stage_id, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmEffectiveCatalog' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/catalog-settings:
+    get:
+      operationId: crmCatalogSettings
+      parameters:
+        - { name: branch_id, in: query, required: false, schema: { type: string, maxLength: 48 } }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CrmCatalogItem' } }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: crmCreateCatalogItem
+      parameters:
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmCatalogCreate' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CreatedId' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/catalog-settings/{id}:
+    patch:
+      operationId: crmUpdateCatalogItem
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmCatalogUpdate' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmNoteResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/leads/{id}/attribution:
+    patch:
+      operationId: crmChangeAttribution
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmAttributionChange' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmNoteResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/imports:
+    post:
+      operationId: crmUploadImport
+      parameters:
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/CrmImportUpload' }
+      responses:
+        '201':
+          description: Import staged and queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CreatedId' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/imports/{id}:
+    get:
+      operationId: crmImportPreview
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Page' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmImportBatch' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/imports/{id}/preview:
+    post:
+      operationId: crmRefreshImport
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Revision' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CreatedId' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crm/imports/{id}/commit:
+    post:
+      operationId: crmCommitImport
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmImportCommit' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CrmImportResult' }
+        default: { $ref: '#/components/responses/Error' }
   /api/v1/crm/contacts:
     get:
       operationId: crmContacts
@@ -786,12 +965,152 @@ components:
         id: { type: string }
         title: { type: string }
         created_at: { type: string, format: date-time }
-    CrmLeadEvent:
+    CrmCatalogKind:
+      type: string
+      enum: [stage, disposition, field, campaign, source]
+    CrmCatalogOptions:
       type: object
-      required: [id, kind, actor_name, note, occurred_at]
+      properties:
+        initial: { type: boolean }
+        next: { type: array, items: { type: string } }
+        note_required: { type: boolean }
+        required: { type: boolean }
+        type: { type: string, enum: [text, integer, number, boolean, date, choice] }
+        choices: { type: array, items: { type: string } }
+    CrmCatalogItem:
+      type: object
+      required: [id, kind, label, branch_id, archived, revision, options]
       properties:
         id: { type: string }
-        kind: { type: string, enum: [lead.created, note.added] }
+        kind: { $ref: '#/components/schemas/CrmCatalogKind' }
+        label: { type: string }
+        branch_id: { type: [string, 'null'] }
+        archived: { type: boolean }
+        revision: { type: integer, minimum: 1 }
+        options: { $ref: '#/components/schemas/CrmCatalogOptions' }
+    CrmEffectiveCatalog:
+      type: object
+      required: [version, items, stage_targets]
+      properties:
+        version: { type: string }
+        items: { type: array, items: { $ref: '#/components/schemas/CrmCatalogItem' } }
+        stage_targets: { type: array, items: { type: string } }
+    CrmCatalogCreate:
+      type: object
+      required: [kind, label, options]
+      properties:
+        kind: { $ref: '#/components/schemas/CrmCatalogKind' }
+        label: { type: string }
+        branch_id: { type: [string, 'null'] }
+        options: { $ref: '#/components/schemas/CrmCatalogOptions' }
+    CrmCatalogUpdate:
+      type: object
+      required: [revision, label, archived, options]
+      properties:
+        revision: { type: integer, minimum: 1 }
+        label: { type: string }
+        archived: { type: boolean }
+        options: { $ref: '#/components/schemas/CrmCatalogOptions' }
+    CrmAttributionChange:
+      type: object
+      required: [revision]
+      properties:
+        revision: { type: integer, minimum: 1 }
+        catalog_version: { type: string }
+        stage_id: { type: string }
+        disposition_id: { type: string }
+        note: { type: string }
+    CrmAttribution:
+      type: object
+      properties:
+        stage: { anyOf: [{ $ref: '#/components/schemas/CrmCatalogItem' }, { type: 'null' }] }
+        initial_stage: { anyOf: [{ $ref: '#/components/schemas/CrmCatalogItem' }, { type: 'null' }] }
+        disposition: { anyOf: [{ $ref: '#/components/schemas/CrmCatalogItem' }, { type: 'null' }] }
+        source: { anyOf: [{ $ref: '#/components/schemas/CrmCatalogItem' }, { type: 'null' }] }
+        campaign: { anyOf: [{ $ref: '#/components/schemas/CrmCatalogItem' }, { type: 'null' }] }
+        custom_fields: { type: array, items: { $ref: '#/components/schemas/CrmFieldSnapshot' } }
+    CrmFieldSnapshot:
+      allOf:
+        - { $ref: '#/components/schemas/CrmCatalogItem' }
+        - type: object
+          required: [value]
+          properties:
+            value: { type: [string, number, boolean] }
+    CrmImportBatch:
+      type: object
+      required: [id, branch_id, revision, status, catalog_version, error, expires_at, rows, meta, result]
+      properties:
+        id: { type: string }
+        branch_id: { type: string }
+        revision: { type: integer }
+        status: { type: string, enum: [queued, ready, failed, committed] }
+        catalog_version: { type: [string, 'null'] }
+        error: { type: [string, 'null'] }
+        expires_at: { type: string, format: date-time }
+        rows: { type: array, items: { $ref: '#/components/schemas/CrmImportRow' } }
+        meta: { $ref: '#/components/schemas/Pagination' }
+        result: { anyOf: [{ $ref: '#/components/schemas/CrmImportResult' }, { type: 'null' }] }
+    CrmImportRow:
+      type: object
+      required: [number, title, status, errors, candidates, earlier_rows]
+      properties:
+        number: { type: integer }
+        title: { type: [string, 'null'] }
+        status: { type: string, enum: [ready, invalid, duplicate, review, conflict] }
+        errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
+        candidates: { type: array, items: { $ref: '#/components/schemas/CrmImportContact' } }
+        earlier_rows: { type: array, items: { type: integer } }
+    CrmImportContact:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    CrmImportedLead:
+      type: object
+      required: [id, row, contact_id]
+      properties:
+        id: { type: string }
+        row: { type: integer }
+        contact_id: { type: string }
+    CrmImportResult:
+      type: object
+      required: [created, duplicates, invalid, skipped, leads]
+      properties:
+        created: { type: integer }
+        duplicates: { type: integer }
+        invalid: { type: integer }
+        skipped: { type: integer }
+        leads: { type: array, items: { $ref: '#/components/schemas/CrmImportedLead' } }
+    CrmImportDecision:
+      type: object
+      required: [row, action]
+      properties:
+        row: { type: integer }
+        action: { type: string, enum: [create, use_contact, reuse_row, skip] }
+        contact_id: { type: string }
+        contact_row: { type: integer }
+    CrmImportCommit:
+      type: object
+      required: [revision]
+      properties:
+        revision: { type: integer }
+        decisions: { type: array, items: { $ref: '#/components/schemas/CrmImportDecision' } }
+    CrmImportUpload:
+      type: object
+      required: [branch_id, request_id, file]
+      properties:
+        branch_id: { type: string }
+        request_id: { type: string, format: uuid }
+        file: { type: string, format: binary }
+        columns: { type: string, description: JSON object mapping catalog or CRM fields to source column headers }
+    CrmLeadEvent:
+      type: object
+      required: [id, kind, actor_name, note, occurred_at, attribution]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [lead.created, note.added, lead.attribution_changed] }
+        attribution: { anyOf: [{ $ref: '#/components/schemas/CrmAttribution' }, { type: 'null' }] }
         actor_name: { type: string }
         note: { type: [string, 'null'] }
         occurred_at: { type: string, format: date-time }
@@ -807,13 +1126,16 @@ components:
         meta: { $ref: '#/components/schemas/Pagination' }
     CrmLeadProfile:
       type: object
-      required: [id, title, contact_id, contact_name, branch, owner, timeline, meta]
+      required: [id, title, contact_id, contact_name, branch, branch_id, owner, timeline, meta, catalog_revision, attribution]
       properties:
         id: { type: string }
         title: { type: string }
         contact_id: { type: string }
         contact_name: { type: string }
         branch: { type: string }
+        branch_id: { type: string }
+        catalog_revision: { type: integer }
+        attribution: { anyOf: [{ $ref: '#/components/schemas/CrmAttribution' }, { type: 'null' }] }
         owner: { type: [string, 'null'] }
         timeline: { type: array, items: { $ref: '#/components/schemas/CrmLeadEvent' } }
         meta: { $ref: '#/components/schemas/Pagination' }
@@ -835,6 +1157,13 @@ components:
         name: { type: string }
         phone: { type: string }
         country: { type: string, minLength: 2, maxLength: 2 }
+        stage_id: { type: string }
+        source_id: { type: string }
+        campaign_id: { type: string }
+        catalog_version: { type: string }
+        custom_fields:
+          type: object
+          additionalProperties: { type: [string, number, boolean] }
       oneOf:
         - required: [contact_id]
           not: { anyOf: [{ required: [name] }, { required: [phone] }, { required: [country] }] }

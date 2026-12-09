@@ -2,6 +2,8 @@
 
 Open **Customer directory** in the signed-in workspace. A Super Admin can open an enquiry in any branch of the organization. A Branch Admin can do so in their own branch. Choose an active employee or team leader as the initial owner, or leave the enquiry with branch intake. Opening an existing customer and selecting **Add enquiry** records another lead for that person.
 
+Administrators manage catalogs in **CRM settings**. Start with an initial stage, add other stages, then edit each stage to choose its allowed next stages. Configure a note requirement on dispositions as needed. An archived item stays visible in historical lead attribution. The import handoff documents branch scope, catalog IDs, validation and retry behavior. [CRM import rules](crm-import-rules.md)
+
 The directory, customer profile, lead detail and timeline all use the same lead visibility rule. Team Leaders see their team’s leads. Employees see their own leads in their current team and branch. A customer with enquiries in two teams can therefore have a different visible history for each reader. Administrators can append notes. Each intake and note submission has a request ID to protect against duplicate writes on retry. [Contract](../contracts/openapi.yaml) · [Scope tests](../api/tests/Feature/BranchCrmTest.php)
 
 ## Private phone storage

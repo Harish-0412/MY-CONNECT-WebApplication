@@ -5,6 +5,7 @@
 !api/.env.testing
 node_modules/
 .next/
+web/out/
 next-env.d.ts
 coverage/
 playwright-report/

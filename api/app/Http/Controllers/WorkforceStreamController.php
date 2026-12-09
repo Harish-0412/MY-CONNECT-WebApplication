@@ -39,7 +39,8 @@ final class WorkforceStreamController
             $lastWrite = 0;
 
             while (! connection_aborted() && hrtime(true) < $ends) {
-                if ($this->identity->revoked($sessionId) || ! $session->getHandler()->read($sessionId)) {
+                if ($this->identity->revoked($sessionId) || ! $session->getHandler()->read($sessionId)
+                    || ($user->firebase_uid !== null && $session->get('identity.firebase_expires_at', 0) <= now()->timestamp)) {
                     $this->frame('access-revoked', []);
 
                     return;

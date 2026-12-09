@@ -45,14 +45,16 @@ function authenticatorCode(secret: string) {
 
 async function submitPassword(page: Page, link: string, password: string, action: string) {
   await page.goto("about:blank");
-  await page.goto(link);
+  const url = new URL(link);
+  if (action === "Activate account") url.searchParams.set("auth", "legacy");
+  await page.goto(url.href);
   await page.getByLabel("New password", { exact: true }).fill(password);
   await page.getByLabel("Confirm password", { exact: true }).fill(password);
   await page.getByRole("button", { name: action }).click();
 }
 
 async function login(page: Page, email: string, password: string) {
-  await page.goto("/");
+  await page.goto("/?auth=legacy");
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -241,6 +243,28 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
     expect(denied.status()).toBe(403);
 
     await test.step("Open a branch enquiry and read its lead timeline as the assigned employee", async () => {
+      const settings = "/api/v1/crm/catalog-settings";
+      const openStage = await send(adminContext.request, baseURL!, settings, {
+        kind: "stage", label: "Open enquiry", options: { initial: true, next: [] },
+      });
+      expect(openStage.status()).toBe(201);
+      const openId = (await openStage.json()).data.id;
+      const qualified = await send(adminContext.request, baseURL!, settings, {
+        kind: "stage", label: "Qualified", options: { initial: false, next: [] },
+      });
+      expect(qualified.status()).toBe(201);
+      const updated = await send(adminContext.request, baseURL!, settings + "/" + openId, {
+        label: "Open enquiry", revision: 1, archived: false, options: { initial: true, next: [(await qualified.json()).data.id] },
+      }, "PATCH");
+      expect(updated.status()).toBe(200);
+
+      await managerPage.getByRole("link", { name: "CRM settings" }).click();
+      await managerPage.getByRole("combobox", { name: "Catalog" }).selectOption("source");
+      await managerPage.getByRole("button", { name: "Add entry" }).click();
+      await managerPage.getByLabel("Label", { exact: true }).fill("Branch event");
+      await managerPage.getByRole("button", { name: "Save entry" }).click();
+      await expect(managerPage.getByRole("button", { name: "Edit Branch event" })).toBeVisible();
+
       await managerPage.getByRole("link", { name: "Customer directory" }).click();
       await managerPage.getByRole("link", { name: "New customer enquiry" }).click();
       await managerPage.getByLabel("Contact name").fill("Customer " + run);
@@ -248,8 +272,12 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
       await managerPage.getByLabel("Contact phone").fill("(202) 555-0123");
       await managerPage.getByLabel("Enquiry title").fill("Service visit " + run);
       await managerPage.getByRole("combobox", { name: "Initial owner" }).selectOption({ label: employeeName });
+      await managerPage.getByRole("combobox", { name: "Lead source" }).selectOption({ label: "Branch event (Branch)" });
       await managerPage.getByRole("button", { name: "Open enquiry" }).click();
       await expect(managerPage.getByRole("heading", { name: "Service visit " + run })).toBeVisible();
+      await managerPage.getByRole("combobox", { name: "Move to stage" }).selectOption({ label: "Qualified (Organization)" });
+      await managerPage.getByRole("button", { name: "Save lead update" }).click();
+      await expect(managerPage.getByText("Lead updated", { exact: true })).toBeVisible();
       await managerPage.getByLabel("Timeline note").fill("Confirmed the visit");
       await managerPage.getByRole("button", { name: "Save note" }).click();
       await expect(managerPage.getByText("Confirmed the visit")).toBeVisible();
@@ -257,6 +285,7 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
       await employeePage.getByRole("link", { name: "Customer " + run }).click();
       await employeePage.getByRole("link", { name: "Service visit " + run }).click();
       await expect(employeePage.getByText("Confirmed the visit")).toBeVisible();
+      await expect(employeePage.getByText("Branch event", { exact: true })).toBeVisible();
       await expect(employeePage.getByRole("button", { name: "Save note" })).toHaveCount(0);
       await managerPage.getByRole("link", { name: "Employee management" }).click();
     });
@@ -313,7 +342,7 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
     await login(employeePage, replacement, password);
     await expect(employeePage.getByRole("heading", { name: "My workspace" })).toBeVisible();
     const resetPage = await anonymousContext.newPage();
-    await resetPage.goto("/forgot-password");
+    await resetPage.goto("/forgot-password?auth=legacy");
     await resetPage.getByLabel("Email").fill(replacement);
     await resetPage.getByRole("button", { name: "Send reset link" }).click();
     await expect(resetPage.getByRole("status")).toHaveText(/eligible/);

@@ -1,16 +1,18 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import Link from "./app-link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api, type LoginState } from "../lib/api";
+import ProjectLogo from "./project-logo";
 import FormField from "./form-field";
+import AuthSection from "./ui/auth-section";
 
 export function IdentityPanel({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="identity-layout">
       <section className="identity-panel" aria-labelledby="identity-title">
-        <Link href="/" className="identity-brand">MY CONNECT</Link>
+        <Link href="/welcome" className="identity-brand"><ProjectLogo width={64} /></Link>
         <h1 id="identity-title">{title}</h1>
         {children}
       </section>
@@ -18,7 +20,7 @@ export function IdentityPanel({ title, children }: { title: string; children: Re
   );
 }
 
-export function SignIn({ challenge, onState }: { challenge: boolean; onState: (state: LoginState) => Promise<void> }) {
+export function SignIn({ challenge, onState, onStatus }: { onStatus: (status: string) => void; challenge: boolean; onState: (state: LoginState) => Promise<void> }) {
   const [pending, setPending] = useState(false);
   const [recovery, setRecovery] = useState(false);
   const [error, setError] = useState("");
@@ -29,6 +31,7 @@ export function SignIn({ challenge, onState }: { challenge: boolean; onState: (s
     setPending(true);
     setError("");
     try {
+      onStatus(challenge ? "Verifying your sign-in…" : "Signing in…");
       const state = challenge
         ? await api.challenge({ code: String(fields.get("code")), recovery })
         : await api.login({ email: String(fields.get("email")), password: String(fields.get("password")) });
@@ -36,12 +39,13 @@ export function SignIn({ challenge, onState }: { challenge: boolean; onState: (s
     } catch (cause) {
       setError(message(cause));
     } finally {
+      onStatus("");
       setPending(false);
     }
   }
 
   return (
-    <IdentityPanel title={challenge ? "Verify your sign-in" : "Sign in"}>
+    <AuthSection title={challenge ? "Verify your sign-in" : "Sign in"} description={challenge ? undefined : "Use your existing MY CONNECT workspace credentials."}>
       <form className="identity-form" onSubmit={(event) => void submit(event)}>
         {challenge ? (
           <FormField id="code" label={recovery ? "Recovery code" : "Authenticator code"}>
@@ -62,9 +66,14 @@ export function SignIn({ challenge, onState }: { challenge: boolean; onState: (s
             </button>
             <button type="button" className="text-button" disabled={pending} onClick={() => { void api.signOut().then(() => window.location.reload()).catch((cause) => setError(message(cause))); }}>Back to sign-in</button>
           </>
-        ) : <Link href="/forgot-password">Forgot password?</Link>}
+        ) : (
+          <>
+            <Link href="/forgot-password?auth=legacy">Forgot password?</Link>
+            <p className="identity-switch">New to MY CONNECT? <Link href="/register">Create a workspace</Link></p>
+          </>
+        )}
       </form>
-    </IdentityPanel>
+    </AuthSection>
   );
 }
 
@@ -150,6 +159,7 @@ export function PasswordWorkflow({ mode }: { mode: "invite" | "forgot" | "reset"
 
   return (
     <IdentityPanel title={title}>
+      {process.env.NEXT_PUBLIC_PAGES_PREVIEW === "true" && <p>Account form preview. Email delivery and password changes require the live workspace.</p>}
       {done ? (
         <div className="identity-form">
           <p role="status">

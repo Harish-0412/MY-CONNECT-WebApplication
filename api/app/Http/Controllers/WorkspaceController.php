@@ -23,6 +23,8 @@ class WorkspaceController
         return response()->json(['data' => [
             'employee_id' => $employee->id,
             'name' => $request->user()->name,
+            'firebase_uid' => $request->user()->firebase_uid,
+            'firebase_session_expires_at' => $request->session()->get('identity.firebase_expires_at'),
             'role' => $employee->role,
             'scope' => [
                 'organization_id' => $employee->organization_id,

@@ -1,0 +1,104 @@
+.section {
+  --header-space: 4.6rem;
+  position: relative;
+  isolation: isolate;
+  scroll-margin-top: var(--header-space);
+  background: #e8ecdf;
+  border-block: 1px solid var(--rule);
+}
+.stage {
+  display: grid;
+  justify-items: center;
+  gap: 2.4rem;
+  padding: clamp(3rem, 8vw, 7rem) var(--gutter);
+}
+.heading { text-align: center; }
+.heading p { justify-content: center; }
+.heading h2 { font-size: clamp(3.25rem, 7.5vw, 8rem); }
+.deck {
+  display: grid;
+  gap: 1.5rem;
+  width: min(100%, 29rem);
+}
+.layer:nth-child(2) .card { background: #f2e8da; }
+.layer:nth-child(3) .card { background: #dae9e1; }
+.layer:nth-child(4) .card { background: #e0eab5; }
+
+/* Use one timeline for the whole deck so incoming and receding cards stay
+   in step when the visitor scrolls quickly, reverses, or uses the keyboard. */
+@supports (animation-timeline: view()) and (animation-range: contain 0% contain 100%) {
+  @media (min-width: 22.5rem) and (min-height: 40rem) and (prefers-reduced-motion: no-preference) {
+    .section {
+      height: calc(100svh + var(--count) * 82svh);
+      view-timeline-name: --workforce-stack;
+      view-timeline-axis: block;
+      view-timeline-inset: var(--header-space) 0;
+    }
+    .stage {
+      position: sticky;
+      top: var(--header-space);
+      height: calc(100svh - var(--header-space));
+      overflow: clip;
+      grid-template: "center" 1fr / minmax(0, 1fr);
+      place-items: center;
+      padding: 1rem var(--gutter);
+    }
+    .heading, .deck { grid-area: center; }
+    .heading {
+      animation: settle-heading linear both;
+      animation-timeline: --workforce-stack;
+      animation-range: contain 0% contain 35%;
+    }
+    .deck { gap: 0; perspective: 78rem; }
+    .layer {
+      --interval: calc(90% / var(--count));
+      --entry-start: calc(4% + var(--index) * var(--interval));
+      --entry-end: calc(var(--entry-start) + var(--interval) * .82);
+      --depth-start: calc(var(--entry-start) + var(--interval));
+      --cards-ahead: calc(var(--count) - var(--index) - 1);
+      grid-area: 1 / 1;
+      display: grid;
+      transform-origin: center 72%;
+      animation: enter-card cubic-bezier(.23,.78,.24,1) both;
+      animation-timeline: --workforce-stack;
+      animation-range: contain var(--entry-start) contain var(--entry-end);
+    }
+    .layer .card { position: relative; transform-origin: center top; }
+    .layer:not(:last-child) .card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: #173f35;
+      pointer-events: none;
+      animation: shade-card linear both;
+      animation-timeline: --workforce-stack;
+      animation-range: contain var(--depth-start) contain 90%;
+    }
+    .layer:not(:last-child) .card {
+      animation: recede-card linear both;
+      animation-timeline: --workforce-stack;
+      animation-range: contain var(--depth-start) contain 90%;
+    }
+  }
+}
+
+@keyframes enter-card {
+  from { transform: translate3d(0, 90svh, 0) rotateX(54deg) scale(.88); }
+  to { transform: translate3d(0, 0, 0) rotateX(0deg) scale(1); }
+}
+@keyframes recede-card {
+  from { transform: translateY(0) scale(1); }
+  to {
+    transform: translateY(calc(var(--cards-ahead) * -1.15rem)) scale(calc(1 - var(--cards-ahead) * .047));
+  }
+}
+@keyframes shade-card {
+  from { opacity: 0; }
+  to { opacity: calc(var(--cards-ahead) * .065); }
+}
+@keyframes settle-heading {
+  from { transform: scale(1); opacity: 1; }
+  to { transform: scale(.88); opacity: .35; }
+}
+@media (max-width: 760px) { .section { --header-space: 4rem; } }

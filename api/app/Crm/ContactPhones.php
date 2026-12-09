@@ -61,13 +61,26 @@ final class ContactPhones
         }, 3);
     }
 
-    private function index(string $organization, string $number): string
+    // Read the private index without creating an entry.
+    public function lookup(string $organization, string $number): ?string
+    {
+        return DB::table('crm_phone_index')->where(['organization_id' => $organization,
+            'key_version' => config('crm.index_version'), 'digest' => $this->digest($organization, $number)])->value('id');
+    }
+
+    private function digest(string $organization, string $number): string
     {
         $key = base64_decode((string) config('crm.index_key'), true);
+        abort_unless($key !== false && strlen($key) === 32 && config('crm.index_version') > 0, 503);
+
+        return hash_hmac('sha256', "crm-phone\0".$organization."\0".$number, $key);
+    }
+
+    private function index(string $organization, string $number): string
+    {
         $version = config('crm.index_version');
-        abort_unless($key !== false && strlen($key) === 32 && $version > 0, 503);
-        $digest = hash_hmac('sha256', "crm-phone\0".$organization."\0".$number, $key);
-        $match = ['organization_id' => $organization, 'key_version' => $version, 'digest' => $digest];
+        $match = ['organization_id' => $organization, 'key_version' => $version,
+            'digest' => $this->digest($organization, $number)];
         $id = DB::table('crm_phone_index')->where($match)->value('id');
         if ($id === null) {
             $id = (string) Str::ulid();

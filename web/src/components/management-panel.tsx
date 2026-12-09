@@ -24,15 +24,16 @@ export function usePanel<T>(load: () => Promise<T>, onSessionExpired: () => void
     return () => { current = false; };
   }, [load, version, report]);
 
-  async function run(action: () => Promise<unknown>, success: string, close: () => void) {
+  async function run<T>(action: () => Promise<T>, success: string, close: () => void): Promise<T | undefined> {
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      await action();
+      const result = await action();
       close();
       setNotice(success);
       refresh();
+      return result;
     } catch (cause) {
       if (cause instanceof ApiError && (cause.code === "CONFLICT" || cause.status === 404)) {
         close();
@@ -40,6 +41,7 @@ export function usePanel<T>(load: () => Promise<T>, onSessionExpired: () => void
         setError("The record changed or is unavailable. Review the refreshed list before continuing.");
         refresh();
       } else report(cause);
+      return undefined;
     } finally { setBusy(false); }
   }
   return { data, error, notice, busy, run, refresh, clear: () => { setError(""); setNotice(""); } };

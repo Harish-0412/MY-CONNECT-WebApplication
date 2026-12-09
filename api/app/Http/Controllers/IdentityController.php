@@ -31,7 +31,7 @@ final class IdentityController
         $guard = Auth::guard('web');
         $valid = $guard->validate(['email' => Str::lower($input['email']), 'password' => $input['password']]);
         $user = $valid ? $guard->getLastAttempted() : null;
-        $employee = $user?->email_verified_at !== null ? $this->access->employee($user) : null;
+        $employee = $user?->email_verified_at !== null && $user->firebase_uid === null ? $this->access->employee($user) : null;
         if (! $employee?->active || ! $this->access->validScope($employee)) {
             throw ValidationException::withMessages(['email' => 'These credentials could not be verified.']);
         }
@@ -91,6 +91,7 @@ final class IdentityController
     public function activate(Request $request, InvitationService $invitations): Response
     {
         $this->requireBrowser($request);
+        abort_unless(config('identity.allow_legacy_activation'), 404);
         $input = $request->validate(['token' => ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/'],
             'password' => $this->passwordRules()]);
         $invitations->accept($input['token'], $input['password']);
@@ -106,7 +107,7 @@ final class IdentityController
         $email = Str::lower($input['email']);
         DB::transaction(function () use ($email): void {
             $user = User::where('email', $email)->lockForUpdate()->first();
-            if ($user?->email_verified_at !== null && $this->access->employee($user)?->active) {
+            if ($user?->email_verified_at !== null && $user->firebase_uid === null && $this->access->employee($user)?->active) {
                 Password::sendResetLink(['email' => $email], function (User $user, string $token): void {
                     $user->notify(new AccountLink($token, invitation: false));
                 });
@@ -127,7 +128,7 @@ final class IdentityController
         DB::transaction(function () use ($input, $audit): void {
             $user = User::where('email', $input['email'])->lockForUpdate()->first();
             $employee = $user ? $this->access->employee($user) : null;
-            if ($user?->email_verified_at === null || ! $employee?->active
+            if ($user?->email_verified_at === null || $user->firebase_uid !== null || ! $employee?->active
                 || Password::reset($input, function (User $user, string $password) use ($employee, $audit): void {
                     $user->forceFill([
                         'password' => $password, 'remember_token' => Str::random(60),

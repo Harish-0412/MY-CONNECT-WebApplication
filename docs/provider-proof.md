@@ -2,6 +2,8 @@
 
 Account-level status as of 7 December 2026. Exotel is the first candidate to test and Plivo is the alternate, as identified in the build guide. The workspace has the synthetic fixture and fake provider. Account provisioning, approved endpoints and organization-specific traffic approval remain outstanding.
 
+The later work adds a live readiness check that reads the real gateway, the real Exotel account and the recorded sign-offs. It never substitutes a sample value. See [staging readiness](staging-readiness.md) for the secret-store names, the checks and the Super Admin decisions.
+
 ## Live results
 
 | Check | Status | Documented feasibility | Evidence to collect and response if the check fails |

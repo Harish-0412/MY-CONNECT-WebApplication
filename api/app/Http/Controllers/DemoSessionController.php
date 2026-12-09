@@ -18,8 +18,10 @@ class DemoSessionController
 
     public function capabilities(): JsonResponse
     {
-        return response()->json(['data' => ['demo_sessions' => self::enabled()]])
-            ->header('Cache-Control', 'no-store');
+        return response()->json(['data' => [
+            'demo_sessions' => self::enabled(),
+            'workforce_stream' => (bool) config('phase0.workforce_stream'),
+        ]])->header('Cache-Control', 'no-store');
     }
 
     public function store(Request $request, BrowserIdentity $identity): Response

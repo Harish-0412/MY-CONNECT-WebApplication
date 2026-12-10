@@ -2,9 +2,9 @@
 
 namespace App\Workflow;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -154,26 +154,85 @@ class ScheduleService
 
     public function calendarEvents(stdClass $actor, string $start, string $end): array
     {
-        $startAt = Carbon::parse($start)->setTimezone('UTC');
-        $endAt = Carbon::parse($end)->setTimezone('UTC');
+        $startAt = CarbonImmutable::parse($start)->setTimezone('UTC');
+        $endAt = CarbonImmutable::parse($end)->setTimezone('UTC');
+        if ($endAt->lessThanOrEqualTo($startAt) || $startAt->diffInDays($endAt) > 62) {
+            throw ValidationException::withMessages(['end' => 'Choose a window after the start and no longer than 62 days.']);
+        }
 
-        $schedules = $this->scoped($actor)
-            ->where('status', 'active')
-            ->whereBetween('next_run_at', [$startAt, $endAt])
-            ->orderBy('next_run_at')
-            ->get();
+        $events = [];
+        $schedules = $this->scoped($actor)->where('starts_at', '<', $endAt)->where(function (Builder $query) use ($startAt): void {
+            $query->whereNull('ends_at')->orWhere('ends_at', '>=', $startAt);
+        })->orderBy('schedule_key')->get();
+        foreach ($schedules as $schedule) {
+            $occurrence = $this->firstOccurrenceNear($schedule, $startAt);
+            while ($occurrence && $occurrence->lessThan($endAt)) {
+                if ($schedule->ends_at && $occurrence->greaterThan(CarbonImmutable::parse($schedule->ends_at, 'UTC'))) {
+                    break;
+                }
+                if ($occurrence->greaterThanOrEqualTo($startAt)) {
+                    $delivered = DB::table('notifications')->where('organization_id', $actor->organization_id)
+                        ->where('related_type', 'schedule')->where('related_id', $schedule->schedule_key)
+                        ->where('scheduled_for', $occurrence)->exists();
+                    if (! $delivered && in_array($schedule->status, ['paused', 'cancelled'], true)) {
+                        $occurrence = $this->nextOccurrence($schedule, Carbon::instance($occurrence));
 
-        return $schedules->map(fn (stdClass $schedule) => [
-            'id' => $schedule->schedule_key,
-            'title' => $schedule->title,
-            'start' => $schedule->next_run_at,
-            'end' => $schedule->next_run_at,
-            'allDay' => false,
-            'resource' => [
-                'type' => $schedule->schedule_type,
-                'category' => $schedule->notification_category,
-            ],
-        ])->all();
+                        continue;
+                    }
+                    $events[] = [
+                        'id' => $schedule->schedule_key.'@'.$occurrence->format('YmdHis'),
+                        'schedule_id' => $schedule->schedule_key,
+                        'title' => $schedule->title,
+                        'start' => $occurrence->toIso8601String(),
+                        'end' => $occurrence->toIso8601String(),
+                        'allDay' => false,
+                        'resource' => ['type' => $schedule->schedule_type, 'category' => $schedule->notification_category,
+                            'timezone' => $schedule->timezone, 'delivery' => $delivered ? 'delivered' : 'planned'],
+                    ];
+                    if (count($events) > 500) {
+                        throw ValidationException::withMessages(['end' => 'This window has more than 500 occurrences. Choose a shorter window.']);
+                    }
+                }
+                $occurrence = $this->nextOccurrence($schedule, Carbon::instance($occurrence));
+            }
+        }
+        usort($events, fn (array $a, array $b) => strcmp($a['start'], $b['start']) ?: strcmp($a['id'], $b['id']));
+
+        return $events;
+    }
+
+    private function firstOccurrenceNear(stdClass $schedule, CarbonImmutable $start): ?CarbonImmutable
+    {
+        $anchor = CarbonImmutable::parse($schedule->starts_at, 'UTC');
+        if ($anchor->greaterThanOrEqualTo($start) || $schedule->schedule_type === 'one_time') {
+            return $anchor;
+        }
+        if (! $schedule->timezone || ! in_array($schedule->schedule_type, ['daily', 'weekly', 'monthly'], true)) {
+            return null;
+        }
+        $localAnchor = $anchor->setTimezone($schedule->timezone);
+        $localStart = $start->setTimezone($schedule->timezone);
+        $days = (int) floor(max(0, $localAnchor->startOfDay()->diffInDays($localStart->startOfDay())));
+        $index = match ($schedule->schedule_type) {
+            'daily' => max(0, $days - 1),
+            'weekly' => max(0, intdiv($days, 7) - 1),
+            'monthly' => max(0, ($localStart->year - $localAnchor->year) * 12 + $localStart->month - $localAnchor->month - 1),
+        };
+        $candidate = match ($schedule->schedule_type) {
+            'daily' => $localAnchor->addDays($index),
+            'weekly' => $localAnchor->addWeeks($index),
+            'monthly' => $localAnchor->addMonthsNoOverflow($index),
+        };
+        $candidate = $candidate->setTimezone('UTC');
+        while ($candidate->lessThan($start)) {
+            $next = $this->nextOccurrence($schedule, Carbon::instance($candidate));
+            if (! $next) {
+                return null;
+            }
+            $candidate = CarbonImmutable::instance($next);
+        }
+
+        return $candidate;
     }
 
     public function upcoming(stdClass $actor, int $hours): array
@@ -191,11 +250,12 @@ class ScheduleService
             ->all();
     }
 
-    public function deliverDue(): int
+    public function deliverDue(?string $onlySchedule = null): int
     {
         $now = now('UTC');
         $ids = DB::table('reminder_schedules')->where('status', 'active')
             ->whereNotNull('next_run_at')->where('next_run_at', '<=', $now)
+            ->when($onlySchedule !== null, fn (Builder $query) => $query->where('schedule_key', $onlySchedule))
             ->orderBy('next_run_at')->limit(100)->pluck('schedule_key');
         $delivered = 0;
 

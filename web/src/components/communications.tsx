@@ -3,25 +3,34 @@
 import type { EmployeeSession } from "../lib/api";
 import Notifications from "./notifications";
 import Schedules from "./schedules";
+import Workflows from "./workflows";
+import DeliveryOperations from "./delivery-operations";
+import styles from "./communications.module.css";
 
-export default function Communications({ section, permissions, onSessionExpired }: {
+export default function Communications({ section, session, onSessionExpired }: {
   section: string;
-  permissions: EmployeeSession["permissions"];
+  session: EmployeeSession;
   onSessionExpired: () => void;
 }) {
+  const permissions = session.permissions;
   const canReadInbox = permissions.includes("notification.read");
   const canReadSchedules = permissions.includes("schedule.read");
+  const workView = section === "communications/work";
+  const operationsView = section === "communications/operations" && permissions.includes("workflow.override");
   const scheduleView = canReadSchedules && (!canReadInbox || section === "schedules" || section === "communications/schedules");
 
-  return <div className="communications-workspace">
-    <div className="communications-intro">
-      <p>See what needs attention, review delivery, and plan reminders in one place.</p>
-      <nav className="communications-tabs" aria-label="Communications views">
-        {canReadInbox && <a href="#communications/inbox" aria-current={!scheduleView ? "page" : undefined}>Inbox</a>}
+  return <div className={styles.workspace}>
+    <div className={styles.intro}>
+      <div><span className={styles.kicker}>TEAM OPERATIONS</span><h2>Communications &amp; work</h2><p>Keep every follow-up, reminder, and notification moving.</p></div>
+      <nav className={styles.tabs} aria-label="Communications views">
+        <a href="#communications/work" aria-current={workView ? "page" : undefined}>Work queue</a>
+        {canReadInbox && <a href="#communications/inbox" aria-current={!workView && !scheduleView && !operationsView ? "page" : undefined}>Inbox</a>}
         {canReadSchedules && <a href="#communications/schedules" aria-current={scheduleView ? "page" : undefined}>Schedules</a>}
+        {permissions.includes("workflow.override") && <a href="#communications/operations" aria-current={operationsView ? "page" : undefined}>Delivery operations</a>}
       </nav>
     </div>
-    {scheduleView
+    {workView ? <Workflows session={session} onSessionExpired={onSessionExpired} /> : operationsView
+      ? <DeliveryOperations onSessionExpired={onSessionExpired} canRunProof={permissions.includes("governance.manage")} /> : scheduleView
       ? <Schedules onSessionExpired={onSessionExpired} canManage={permissions.includes("schedule.manage")} />
       : canReadInbox
         ? <Notifications onSessionExpired={onSessionExpired} />

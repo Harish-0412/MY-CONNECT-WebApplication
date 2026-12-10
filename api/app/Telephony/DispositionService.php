@@ -5,6 +5,7 @@ namespace App\Telephony;
 use App\Crm\LeadCatalog;
 use App\Identity\PrivilegedAudit;
 use App\Identity\WorkforceAccess;
+use App\Workflow\TaskWorkflow;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ final class DispositionService
         private WorkforceAccess $access,
         private LeadCatalog $catalog,
         private PrivilegedAudit $audit,
+        private TaskWorkflow $workflow,
     ) {}
 
     public function list(stdClass $actor, array $input): array
@@ -134,9 +136,10 @@ final class DispositionService
             $createRetry = (bool) ($input['create_retry_task'] ?? false);
             $followUpAt = $input['follow_up_at'] ?? null;
             if ($taskId === null && ($followUpAt !== null || $createRetry)) {
-                $dueAt = $followUpAt !== null
-                    ? CarbonImmutable::parse((string) $followUpAt, 'UTC')
-                    : $now->addHours(2);
+                [$dueAt, $slaAt] = $this->workflow->deadlines(
+                    $session->organization_id, $session->branch_id, 'follow_up', $now,
+                    $followUpAt !== null ? CarbonImmutable::parse((string) $followUpAt, 'UTC') : null,
+                );
 
                 $taskId = (string) Str::ulid();
                 DB::table('tasks')->insert([
@@ -154,7 +157,7 @@ final class DispositionService
                     'status' => 'open',
                     'attempts' => 0,
                     'due_at' => $dueAt->format('Y-m-d H:i:s.u'),
-                    'sla_due_at' => $dueAt->addHour()->format('Y-m-d H:i:s.u'),
+                    'sla_due_at' => $slaAt?->format('Y-m-d H:i:s.u'),
                     'notes' => $input['notes'] ?? null,
                     'created_at' => $now->format('Y-m-d H:i:s.u'),
                     'updated_at' => $now->format('Y-m-d H:i:s.u'),
@@ -271,6 +274,14 @@ final class DispositionService
                 'reason' => $reason,
                 'outcome_label' => $disposition->outcome_label,
             ], $now);
+        }
+
+        $taskIds = DB::table('tasks')
+            ->where('organization_id', $employee->organization_id)
+            ->where('assigned_employee_id', $employee->id)
+            ->whereIn('status', ['open', 'escalated'])->pluck('id');
+        foreach ($taskIds as $taskId) {
+            $this->workflow->cancelReminders($taskId);
         }
 
         DB::table('tasks')

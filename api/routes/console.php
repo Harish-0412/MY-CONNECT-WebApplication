@@ -3,6 +3,7 @@
 use App\Crm\ContactPhones;
 use App\Jobs\InfrastructureProbe;
 use App\Jobs\DeliverDueSchedules;
+use App\Jobs\DeliverTaskReminders;
 use App\Jobs\ProcessEscalations;
 use App\Jobs\ProcessNotificationRetries;
 use App\Jobs\ReconcileStaleCalls;
@@ -36,6 +37,7 @@ Artisan::command('telephony:reconcile {--limit=50}', function (CallLifecycleServ
 
 Schedule::job(new ProcessNotificationRetries)->name('notifications-retry')->everyMinute();
 Schedule::job(new DeliverDueSchedules)->name('schedules-deliver')->everyMinute()->withoutOverlapping();
+Schedule::job(new DeliverTaskReminders)->name('tasks-remind')->everyMinute()->withoutOverlapping();
 Schedule::job(new ProcessEscalations)->name('notifications-escalate')->everyFiveMinutes();
 
 Artisan::command('phase0:check', function (): int {

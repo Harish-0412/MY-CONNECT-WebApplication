@@ -120,10 +120,18 @@ class OrganizationWorkspaceTest extends TestCase
         'GET schedules' => [200, 200, 200, 200],
         'POST schedules' => [422, 422, 422, 403],
         'GET schedules/calendar' => [200, 200, 200, 200],
+        'GET schedules/context' => [200, 200, 200, 200],
         'GET schedules/recipients' => [200, 200, 200, 403],
         'GET schedules/upcoming' => [200, 200, 200, 200],
         'GET schedules/{id}' => [404, 404, 404, 404],
         'PATCH schedules/{id}' => [404, 404, 404, 403],
+        'GET workflow/delivery-status' => [200, 200, 403, 403],
+        'POST workflow/delivery-recovery' => [422, 422, 403, 403],
+        'GET workflow/release-proof' => [200, 403, 403, 403],
+        'POST workflow/release-proof' => [422, 403, 403, 403],
+        'GET workflow/policies' => [200, 200, 403, 403],
+        'PUT workflow/policies' => [422, 422, 403, 403],
+        'GET workflow/tasks' => [200, 200, 200, 200],
     ];
 
     private const SESSION_ENTRY_POINTS = [

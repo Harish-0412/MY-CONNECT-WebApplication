@@ -31,7 +31,7 @@ const navigation: NavigationItem[] = [
   { id: "imports", label: "Spreadsheet import", icon: FileUp, permission: "crm.import", hidden: true },
   { id: "assignments", label: "Assignment queue", icon: ListChecks, permission: "crm.assign", hidden: true },
   { id: "privacy", label: "Privacy requests", icon: Lock, permission: "privacy.read" },
-  { id: "communications", label: "Communications", icon: Bell, permission: "notification.read" },
+  { id: "communications", label: "Work & communications", icon: Bell, permission: "notification.read" },
   { id: "administrators", label: "Administrators", icon: ShieldCheck, permission: "governance.manage" },
   { id: "audit", label: "Privileged audit", icon: BookOpen, permission: "governance.audit.read" },
   { id: "catalog", label: "CRM settings", icon: Settings2, permission: "crm.intake" },

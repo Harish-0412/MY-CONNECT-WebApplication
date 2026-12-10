@@ -3,6 +3,7 @@
 namespace App\Telephony;
 
 use App\Jobs\ProcessProviderEvent;
+use App\Workflow\TaskWorkflow;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -21,7 +22,7 @@ final class CallLifecycleService
         'terminal' => 4,
     ];
 
-    public function __construct(private TelephonyManager $telephony) {}
+    public function __construct(private TelephonyManager $telephony, private TaskWorkflow $workflow) {}
 
     /**
      * @return array{status: string, inbox_id: ?string, event_type: string}
@@ -493,6 +494,9 @@ final class CallLifecycleService
             ]);
 
         if ($session->direction === 'inbound' && $outcome === 'missed') {
+            [$dueAt, $slaAt] = $this->workflow->deadlines(
+                $session->organization_id, $session->branch_id, 'missed_call_callback', $now
+            );
             DB::table('tasks')->insertOrIgnore([
                 'id' => (string) Str::ulid(),
                 'organization_id' => $session->organization_id,
@@ -506,8 +510,8 @@ final class CallLifecycleService
                 'dedupe_key' => 'missed:'.$session->id,
                 'title' => 'Missed call callback',
                 'status' => 'open',
-                'due_at' => $now->addMinutes(15)->format('Y-m-d H:i:s.u'),
-                'sla_due_at' => $now->addMinutes(30)->format('Y-m-d H:i:s.u'),
+                'due_at' => $dueAt->format('Y-m-d H:i:s.u'),
+                'sla_due_at' => $slaAt?->format('Y-m-d H:i:s.u'),
                 'created_at' => $now->format('Y-m-d H:i:s.u'),
                 'updated_at' => $now->format('Y-m-d H:i:s.u'),
             ]);

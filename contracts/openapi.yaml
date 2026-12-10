@@ -1764,6 +1764,170 @@ paths:
                       reconciled: { type: integer, minimum: 0 }
                       uncertain: { type: integer, minimum: 0 }
         '403': { $ref: '#/components/responses/Error' }
+  /api/v1/workflow/delivery-status:
+    get:
+      operationId: workflowDeliveryStatus
+      summary: Monitor scoped inbox failures, late schedules, worker health, and data consistency
+      responses:
+        '200':
+          description: Live delivery operations status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/WorkflowDeliveryStatus' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/workflow/delivery-recovery:
+    post:
+      operationId: workflowDeliveryRecovery
+      summary: Audit and recover a failed inbox notification or late schedule in scope
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, id, reason]
+              properties:
+                kind: { type: string, enum: [notification, schedule] }
+                id: { type: string, maxLength: 48 }
+                reason: { type: string, minLength: 3, maxLength: 500 }
+      responses:
+        '200':
+          description: Recovery recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [id, status]
+                    properties:
+                      id: { type: string }
+                      status: { type: string }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/workflow/release-proof:
+    get:
+      operationId: workflowReleaseProof
+      summary: Read the latest non-fixture Tier 4 staging proof
+      responses:
+        '200':
+          description: Latest proof
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Tier4ProofStatus' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: runWorkflowReleaseProof
+      summary: Record live Tier 4 proof for this organization in staging only
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      responses:
+        '201':
+          description: Recorded proof run
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Tier4ProofRun' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/workflow/policies:
+    get:
+      operationId: listWorkflowPolicies
+      summary: List saved task assignment, deadline, SLA, and reminder rules in scope
+      responses:
+        '200':
+          description: Scoped workflow rules
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/WorkflowTaskPolicy' } }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      operationId: saveWorkflowPolicy
+      summary: Save a scoped task rule with an audit reason
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, due_after_minutes, sla_after_minutes, reason]
+              properties:
+                branch_id: { type: [string, 'null'], maxLength: 48 }
+                kind: { type: string, enum: [lead_follow_up, follow_up, missed_call_callback] }
+                due_after_minutes: { type: integer, minimum: 0, maximum: 43200 }
+                sla_after_minutes: { type: integer, minimum: 0, maximum: 43200 }
+                reminder_before_minutes: { type: [integer, 'null'], minimum: 0, maximum: 43200 }
+                assignment_mode: { type: string, enum: [manual, round_robin] }
+                reason: { type: string, minLength: 3, maxLength: 500 }
+      responses:
+        '200':
+          description: Saved rule
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/WorkflowTaskPolicy' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/workflow/tasks:
+    get:
+      operationId: listWorkflowTasks
+      summary: List scoped CRM and calling work
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [open, completed, cancelled, escalated] }
+        - name: kind
+          in: query
+          schema: { type: string, enum: [lead_follow_up, follow_up, missed_call_callback] }
+        - name: overdue
+          in: query
+          schema: { type: boolean }
+        - name: branch_id
+          in: query
+          schema: { type: string }
+        - name: team_id
+          in: query
+          schema: { type: string }
+        - name: owner_id
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000000, default: 1 }
+      responses:
+        '200':
+          description: Scoped work queue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/TelephonyTask' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        '403': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     sessionCookie:
@@ -2763,12 +2927,79 @@ components:
         created_at: { type: string, format: date-time }
         resolved_at: { type: [string, 'null'], format: date-time }
         events: { type: array, items: { $ref: '#/components/schemas/CallDispositionEvent' } }
+    WorkflowDeliveryStatus:
+      type: object
+      required: [counts, consistency, workers, failed_notifications, stalled_schedules, channels]
+      properties:
+        counts:
+          type: object
+          required: [failed_notifications, stalled_schedules, pending_retries]
+          properties:
+            failed_notifications: { type: integer }
+            stalled_schedules: { type: integer }
+            pending_retries: { type: integer }
+        consistency:
+          type: object
+          required: [sla_before_due, stale_task_reminders, inbox_without_delivery_log]
+          properties:
+            sla_before_due: { type: integer }
+            stale_task_reminders: { type: integer }
+            inbox_without_delivery_log: { type: integer }
+        channels: { type: array, items: { type: string } }
+        workers:
+          type: array
+          items:
+            type: object
+            required: [job, failure_count]
+            properties:
+              job: { type: string }
+              last_started_at: { type: [string, 'null'] }
+              last_completed_at: { type: [string, 'null'] }
+              last_failed_at: { type: [string, 'null'] }
+              failure_count: { type: integer }
+              last_error_type: { type: [string, 'null'] }
+        failed_notifications: { type: array, items: { type: object, additionalProperties: true } }
+        stalled_schedules: { type: array, items: { type: object, additionalProperties: true } }
+    Tier4ProofCheck:
+      type: object
+      required: [name, passed, observed]
+      properties:
+        name: { type: string }
+        passed: { type: boolean }
+        observed: { type: [string, integer] }
+    Tier4ProofRun:
+      type: object
+      required: [id, environment, status, checks, checked_at]
+      properties:
+        id: { type: string }
+        environment: { type: string }
+        status: { type: string, enum: [ready, blocked] }
+        checks: { type: array, items: { $ref: '#/components/schemas/Tier4ProofCheck' } }
+        checked_at: { type: string, format: date-time }
+    Tier4ProofStatus:
+      type: object
+      required: [environment, latest_run]
+      properties:
+        environment: { type: string }
+        latest_run: { anyOf: [{ $ref: '#/components/schemas/Tier4ProofRun' }, { type: 'null' }] }
+    WorkflowTaskPolicy:
+      type: object
+      required: [id, organization_id, kind, due_after_minutes, sla_after_minutes, assignment_mode]
+      properties:
+        id: { type: string }
+        organization_id: { type: string }
+        branch_id: { type: [string, 'null'] }
+        kind: { type: string, enum: [lead_follow_up, follow_up, missed_call_callback] }
+        due_after_minutes: { type: integer, minimum: 0 }
+        sla_after_minutes: { type: integer, minimum: 0 }
+        reminder_before_minutes: { type: [integer, 'null'], minimum: 0 }
+        assignment_mode: { type: string, enum: [manual, round_robin] }
     TelephonyTask:
       type: object
       required: [id, kind, title, status, attempts, is_overdue, due_at]
       properties:
         id: { type: string }
-        kind: { type: string, enum: [follow_up, missed_call_callback] }
+        kind: { type: string, enum: [lead_follow_up, follow_up, missed_call_callback] }
         title: { type: string }
         status: { type: string, enum: [open, completed, cancelled, escalated] }
         attempts: { type: integer }

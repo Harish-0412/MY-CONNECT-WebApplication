@@ -6,6 +6,7 @@ use App\Identity\WorkforceAccess;
 use App\Workflow\ScheduleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 final class ScheduleController
@@ -33,6 +34,15 @@ final class ScheduleController
     public function recipients(Request $request): JsonResponse
     {
         return response()->json(['data' => $this->service->recipients($this->actor($request, 'schedule.manage'))]);
+    }
+
+    public function context(Request $request): JsonResponse
+    {
+        $actor = $this->actor($request, 'schedule.read');
+
+        return response()->json(['data' => [
+            'timezone' => DB::table('organizations')->where('id', $actor->organization_id)->value('timezone'),
+        ]]);
     }
 
     public function store(Request $request): JsonResponse

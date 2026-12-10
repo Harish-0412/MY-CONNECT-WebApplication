@@ -3,6 +3,7 @@
 import { useCallback, useState, type FormEvent } from "react";
 import { api, type RetryPolicy } from "../lib/api";
 import { Feedback, PageControls, usePanel } from "./management-panel";
+import styles from "./schedules.module.css";
 
 const scheduleTypes = ["one_time", "daily", "weekly", "monthly"] as const;
 const backoffTypes = ["linear", "exponential", "fixed"] as const;
@@ -12,26 +13,34 @@ export default function Schedules({ onSessionExpired, canManage = false }: { onS
   const [status, setStatus] = useState("");
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const [calendarSpan, setCalendarSpan] = useState<"month" | "week">("month");
 
   const load = useCallback(() => api.schedules(page, status), [page, status]);
   const panel = usePanel(load, onSessionExpired);
-  const upcoming = usePanel(() => api.scheduleUpcoming(48), onSessionExpired);
-  const calendar = usePanel(useCallback(() => api.scheduleCalendar(calendarStart(), calendarEnd()), []), onSessionExpired);
+  const upcoming = usePanel(useCallback(() => api.scheduleUpcoming(48), []), onSessionExpired);
+  const context = usePanel(useCallback(() => api.scheduleContext(), []), onSessionExpired);
+  const calendar = usePanel(useCallback(() => {
+    const [start, end] = calendarRange(month, calendarSpan);
+    return api.scheduleCalendar(start.toISOString(), end.toISOString());
+  }, [month, calendarSpan]), onSessionExpired);
+  const [rangeStart, rangeEnd] = calendarRange(month, calendarSpan);
 
-  return <section className="directory" aria-labelledby="schedules-title">
-    <header className="section-actions">
-      <h2 id="schedules-title">Reminder schedules</h2>
-      {canManage && <button type="button" onClick={() => setCreating(!creating)}>{creating ? "Close form" : "New schedule"}</button>}
+  return <section className={`${styles.shell} directory`} aria-labelledby="schedules-title">
+    <header className={`${styles.hero} section-actions`}>
+      <div><span className={styles.kicker}>REMINDER PLANNING</span><h2 id="schedules-title">A clear view of every reminder</h2><p>Plan follow-ups, review upcoming runs, and repair older schedules.</p></div>
+      {canManage && <button type="button" className={styles.primary} onClick={() => setCreating(!creating)}>{creating ? "Close form" : "New schedule"}</button>}
     </header>
-    <div className="management-body">
+    <div className={`${styles.body} management-body`}>
       <Feedback error={panel.error || upcoming.error || calendar.error} notice={panel.notice} />
+      {context.data && <p className="sla-note">Schedules recur in the organization time zone: <strong>{context.data.timezone}</strong>. Enter start times in your device time zone.</p>}
 
       {creating && <ScheduleForm
         onSessionExpired={onSessionExpired}
-        done={() => { setCreating(false); panel.refresh(); upcoming.refresh(); }}
+        done={() => { setCreating(false); panel.refresh(); upcoming.refresh(); calendar.refresh(); }}
       />}
 
-      <div className="section-actions">
+      <div className={`${styles.filter} section-actions`}>
         <label>Status
           <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
             <option value="">All</option>
@@ -43,7 +52,7 @@ export default function Schedules({ onSessionExpired, canManage = false }: { onS
         </label>
       </div>
 
-      {upcoming.data && upcoming.data.length > 0 && <div>
+      {upcoming.data && upcoming.data.length > 0 && <div className={styles.card}>
         <h3>Upcoming in next 48 hours</h3>
         <ul className="structure-list">
           {upcoming.data.map((s) => <li key={s.id}>
@@ -52,8 +61,11 @@ export default function Schedules({ onSessionExpired, canManage = false }: { onS
         </ul>
       </div>}
 
-      {calendar.data && <div className="calendar-panel"><h3>Calendar · current month</h3>{calendar.data.data.length ? <ul className="structure-list">{calendar.data.data.map((e) => <li key={e.id}><strong>{e.title}</strong> · {new Date(e.start).toLocaleString()} · {e.resource.category} · {e.resource.type}</li>)}</ul> : <p>No active schedules in this month.</p>}</div>}
-      {panel.data?.data.length ? <div className="table-scroll"><table>
+      <div className={`${styles.card} calendar-panel`}>
+        <div className={styles.calendarHead}><div><span className={styles.kicker}>OCCURRENCE CALENDAR</span><h3>{calendarSpan === "month" ? month.toLocaleString(undefined, { month: "long", year: "numeric" }) : `${rangeStart.toLocaleDateString()} – ${new Date(rangeEnd.getTime() - 1).toLocaleDateString()}`}</h3><p>Every planned and delivered run in this window.</p></div><div className={styles.monthNav}><select aria-label="Calendar window" value={calendarSpan} onChange={(event) => { setCalendarSpan(event.target.value as "month" | "week"); setMonth(new Date()); }}><option value="month">Month</option><option value="week">Week</option></select><button type="button" aria-label="Previous period" onClick={() => setMonth(calendarSpan === "month" ? new Date(month.getFullYear(), month.getMonth() - 1, 1) : new Date(month.getFullYear(), month.getMonth(), month.getDate() - 7))}>‹</button><button type="button" onClick={() => setMonth(new Date())}>Today</button><button type="button" aria-label="Next period" onClick={() => setMonth(calendarSpan === "month" ? new Date(month.getFullYear(), month.getMonth() + 1, 1) : new Date(month.getFullYear(), month.getMonth(), month.getDate() + 7))}>›</button></div></div>
+        {calendar.data?.data.length ? <div className={styles.occurrences}>{calendar.data.data.map((event) => <button type="button" key={event.id} className={styles.occurrence} onClick={() => setSelected(event.schedule_id)}><time dateTime={event.start}>{new Date(event.start).toLocaleDateString(undefined, { day: "2-digit", month: "short" })}<small>{new Date(event.start).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</small></time><span><strong>{event.title}</strong><small>{event.resource.category} · {event.resource.type} · {event.resource.timezone}</small></span><em data-delivery={event.resource.delivery}>{event.resource.delivery}</em></button>)}</div> : <p>No occurrences in this month.</p>}
+      </div>
+      {panel.data?.data.length ? <div className={`${styles.tableWrap} table-scroll`}><table>
         <caption>Reminder schedules</caption>
         <thead><tr>
           <th scope="col">Title</th>
@@ -76,7 +88,7 @@ export default function Schedules({ onSessionExpired, canManage = false }: { onS
       </table></div> : <p>No schedules in this scope.</p>}
 
       {panel.data && <PageControls meta={panel.data.meta} change={setPage} label="Schedule pages" />}
-      {selected && <ScheduleDetail id={selected} close={() => setSelected(null)} onSessionExpired={onSessionExpired} refresh={panel.refresh} />}
+      {selected && <ScheduleDetail id={selected} close={() => setSelected(null)} onSessionExpired={onSessionExpired} refresh={panel.refresh} canManage={canManage} />}
     </div>
   </section>;
 }
@@ -87,7 +99,7 @@ function ScheduleForm({ onSessionExpired, done }: { onSessionExpired: () => void
   const [backoff, setBackoff] = useState<"linear" | "exponential" | "fixed">("exponential");
   const [maxAttempts, setMaxAttempts] = useState(3);
   const [initialDelay, setInitialDelay] = useState(60);
-  const recipients = usePanel(() => api.scheduleRecipients(), onSessionExpired);
+  const recipients = usePanel(useCallback(() => api.scheduleRecipients(), []), onSessionExpired);
 
   const previewDelays = calculateDelays(backoff, maxAttempts, initialDelay);
 
@@ -181,15 +193,17 @@ function ScheduleForm({ onSessionExpired, done }: { onSessionExpired: () => void
   </form>;
 }
 
-function ScheduleDetail({ id, close, onSessionExpired, refresh }: {
+function ScheduleDetail({ id, close, onSessionExpired, refresh, canManage }: {
   id: string;
   close: () => void;
   onSessionExpired: () => void;
   refresh: () => void;
+  canManage: boolean;
 }) {
   const panel = usePanel(useCallback(async () => {
     return api.scheduleShow(id);
   }, [id]), onSessionExpired);
+  const recipients = usePanel(useCallback(() => canManage ? api.scheduleRecipients() : Promise.resolve([]), [canManage]), onSessionExpired);
 
   const s = panel.data;
   const delays = s ? calculateDelays(s.retry_policy.backoff_type, s.retry_policy.max_attempts, s.retry_policy.initial_delay_seconds, s.retry_policy.max_delay_seconds ?? undefined) : [];
@@ -199,6 +213,23 @@ function ScheduleDetail({ id, close, onSessionExpired, refresh }: {
       await api.scheduleUpdate(id, { status });
       return null;
     }, "Schedule updated.", () => refresh());
+  }
+
+  async function repair(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    await panel.run(async () => {
+      await api.scheduleUpdate(id, {
+        recipient_employee_id: String(form.get("recipient")),
+        starts_at: new Date(String(form.get("starts_at"))).toISOString(),
+        notification_template: {
+          title: String(form.get("title") ?? "").trim(),
+          body: String(form.get("body") ?? "").trim(),
+        },
+        status: "active",
+      });
+      return null;
+    }, "Schedule repaired and resumed.", refresh);
   }
 
   return <section aria-label="Schedule detail" className="detail-panel">
@@ -215,6 +246,7 @@ function ScheduleDetail({ id, close, onSessionExpired, refresh }: {
         {s.next_run_at && <div><strong>Next run:</strong> {new Date(s.next_run_at).toLocaleString()}</div>}
         {s.ends_at && <div><strong>Ends:</strong> {new Date(s.ends_at).toLocaleString()}</div>}
         <div><strong>Category:</strong> {s.notification_category}</div>
+        {s.timezone && <div><strong>Time zone:</strong> {s.timezone}</div>}
       </div>
 
       <h4>Retry policy</h4>
@@ -234,11 +266,19 @@ function ScheduleDetail({ id, close, onSessionExpired, refresh }: {
         <ul>{(s.escalation_rules.levels ?? []).map((l, i) => <li key={i}>{l.role} after {l.delay_minutes} minutes</li>)}</ul>
       </div>}
 
-      <div className="form-actions">
+      {canManage && !s.recipient_employee_id && <form onSubmit={(event) => void repair(event)} className="nested-fieldset">
+        <h4>Complete this older schedule</h4><p>Select a recipient and a new start time before delivery can resume.</p>
+        <label>Recipient<select name="recipient" required defaultValue=""><option value="" disabled>Choose an active employee</option>{(recipients.data ?? []).map((recipient) => <option key={recipient.id} value={recipient.id}>{recipient.name}</option>)}</select></label>
+        <label>New start<input name="starts_at" type="datetime-local" required /></label>
+        <label>Notification title<input name="title" required maxLength={200} defaultValue={s.notification_template?.title ?? s.title} /></label>
+        <label>Notification body<textarea name="body" required maxLength={1000} defaultValue={s.notification_template?.body ?? ""} /></label>
+        <Feedback error={recipients.error} notice="" /><button type="submit" disabled={panel.busy}>Save and resume</button>
+      </form>}
+      {canManage && s.recipient_employee_id && <div className="form-actions">
         {s.status === "active" && <button type="button" onClick={() => void updateStatus("paused")}>Pause</button>}
         {s.status === "paused" && <button type="button" onClick={() => void updateStatus("active")}>Resume</button>}
         {s.status !== "cancelled" && <button type="button" onClick={() => void updateStatus("cancelled")}>Cancel</button>}
-      </div>
+      </div>}
     </>}
   </section>;
 }
@@ -255,5 +295,11 @@ function calculateDelays(backoff: string, maxAttempts: number, initial: number, 
   return delays;
 }
 
-function calendarStart() { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).toISOString(); }
-function calendarEnd() { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59).toISOString(); }
+function calendarRange(anchor: Date, span: "month" | "week"): [Date, Date] {
+  if (span === "month") return [new Date(anchor.getFullYear(), anchor.getMonth(), 1), new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1)];
+  const start = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+  start.setDate(start.getDate() - (start.getDay() + 6) % 7);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 7);
+  return [start, end];
+}

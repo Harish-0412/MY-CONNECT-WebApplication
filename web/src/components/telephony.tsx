@@ -128,6 +128,7 @@ export default function TelephonyWorkspace({
   }, [activeBranchId]);
 
   const activeState = activeCall?.state;
+  const activeId = activeCall?.id;
   useEffect(() => {
     if (!activeCall || activeState === "terminal") return;
     const timer = setInterval(() => {
@@ -137,6 +138,13 @@ export default function TelephonyWorkspace({
     }, 3000);
     return () => clearInterval(timer);
   }, [activeCall, activeState, detailPanel, listPanel, contextPanel]);
+
+  useEffect(() => {
+    if (!activeId || activeState !== "terminal") return;
+    contextPanel.refresh();
+    listPanel.refresh();
+    dispositionsPanel.refresh();
+  }, [activeId, activeState]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function refreshAll() {
     contextPanel.refresh();
@@ -303,8 +311,15 @@ export default function TelephonyWorkspace({
   }
 
   const admission = contextPanel.data;
-  const pendingDispositions = admission?.pending_dispositions ?? listPanel.data?.meta.pending_dispositions ?? 0;
-  const activeCallId = admission?.active_call_id ?? listPanel.data?.meta.active_call_id ?? null;
+  const rawActiveCallId = admission?.active_call_id ?? listPanel.data?.meta.active_call_id ?? null;
+  const activeCallId = activeCall && rawActiveCallId === activeCall.id && activeCall.state === "terminal"
+    ? null
+    : rawActiveCallId;
+  const pendingFromDetail = activeCall?.state === "terminal" && activeCall.disposition?.status === "pending" ? 1 : 0;
+  const pendingDispositions = Math.max(
+    admission?.pending_dispositions ?? listPanel.data?.meta.pending_dispositions ?? 0,
+    pendingFromDetail,
+  );
   const endpointMissing = admission !== null && admission.endpoint_configured === false;
   const endpointIsCallerId = admission !== null && Boolean(admission.endpoint_is_caller_id);
   const callerIdDisplay = admission?.public_caller_id ?? "ExoPhone";

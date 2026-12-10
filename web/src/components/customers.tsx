@@ -5,7 +5,7 @@ import { api, type CrmAttribution, type CrmCatalogItem, type CrmContact, type Cr
 import { Feedback, PageControls, usePanel } from "./management-panel";
 import { ContactPreferenceTable } from "./privacy";
 
-type Props = { manage: boolean; onSessionExpired: () => void };
+type Props = { manage: boolean; canCall: boolean; onSessionExpired: () => void };
 const contactLink = (id: string) => "#customers/contact/" + encodeURIComponent(id);
 const leadLink = (id: string) => "#customers/lead/" + encodeURIComponent(id);
 
@@ -58,7 +58,7 @@ function ContactProfile({ id, manage, onSessionExpired }: Props & { id: string }
   </section>;
 }
 
-function LeadProfile({ id, manage, onSessionExpired }: Props & { id: string }) {
+function LeadProfile({ id, manage, canCall, onSessionExpired }: Props & { id: string }) {
   const [page, setPage] = useState(1);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const load = useCallback(() => api.lead(id, page), [id, page]);
@@ -78,7 +78,8 @@ function LeadProfile({ id, manage, onSessionExpired }: Props & { id: string }) {
   return <section className="directory management-body" aria-label="Lead profile">
     <a href="#customers">Back to customers</a><Feedback error={panel.error} notice={panel.notice} />
     {lead && <><h2>{lead.title}</h2><p><a href={contactLink(lead.contact_id)}>{lead.contact_name}</a> · {lead.branch}</p>
-      <p>Assigned to {lead.owner ?? "branch intake"}</p>
+      <div className="section-actions"><p>Assigned to {lead.owner ?? "branch intake"}</p>
+        {canCall && <a href={"#telephony/lead/" + encodeURIComponent(lead.id)}>Call this lead</a>}</div>
       <Attribution value={lead.attribution} />
       {manage && <LeadCatalogUpdate key={lead.catalog_revision} lead={lead} onSessionExpired={onSessionExpired}
         refresh={() => { setPage(1); panel.refresh(); }} />}

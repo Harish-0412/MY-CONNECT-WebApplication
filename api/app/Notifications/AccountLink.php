@@ -2,17 +2,18 @@
 
 namespace App\Notifications;
 
+use App\Mail\AccountLinkMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Carbon;
 
 final class AccountLink extends Notification implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
-    public function __construct(private string $token, private bool $invitation)
+    public function __construct(private string $token, private bool $invitation, private ?array $assignment = null)
     {
         $this->afterCommit();
     }
@@ -22,19 +23,33 @@ final class AccountLink extends Notification implements ShouldBeEncrypted, Shoul
         return ['mail'];
     }
 
-    public function toMail(object $notifiable): MailMessage
+    public function toMail(object $notifiable): AccountLinkMail
     {
         $path = $this->invitation ? 'activate' : 'reset-password';
-        $title = $this->invitation ? 'Activate your workspace account' : 'Reset your workspace password';
         $params = ['token' => $this->token];
         if (! $this->invitation) {
             $params['email'] = $notifiable->email;
         }
 
-        return (new MailMessage)
-            ->subject($title)
-            ->line($title.' using the secure link below.')
-            ->action($title, rtrim(config('app.url'), '/').'/'.$path.'#'.http_build_query($params, '', '&', PHP_QUERY_RFC3986))
-            ->line('The link expires and can be used once.');
+        $minutes = (int) config('identity.invitation_minutes');
+        $expiresAt = now('UTC')->addMinutes($minutes)->format('d M Y, H:i \U\T\C');
+
+        return new AccountLinkMail(
+            recipientEmail: $notifiable->email,
+            recipientName: $notifiable->name,
+            actionUrl: rtrim(config('app.url'), '/').'/'.$path.'#'.http_build_query($params, '', '&', PHP_QUERY_RFC3986),
+            invitation: $this->invitation,
+            employeeId: $this->assignment['employee_id'] ?? null,
+            role: $this->assignment['role'] ?? null,
+            organization: $this->assignment['organization'] ?? null,
+            branch: $this->assignment['branch'] ?? null,
+            team: $this->assignment['team'] ?? null,
+            expiresAt: $this->invitation ? $expiresAt : null,
+            invitationMinutes: $minutes,
+            minimumPasswordLength: (int) config('identity.minimum_password_length'),
+            requiresMfa: $this->invitation && config('identity.require_mfa')
+                && in_array($this->assignment['role'] ?? '', ['super_admin', 'branch_admin'], true),
+            supportEmail: (string) config('mail.from.address'),
+        );
     }
 }

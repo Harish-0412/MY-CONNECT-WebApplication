@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Identity\BrowserIdentity;
 use App\Models\User;
+use App\Telephony\TelephonyManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -16,11 +17,13 @@ class DemoSessionController
         return app()->environment(['local', 'testing']) && config('phase0.demo_sessions');
     }
 
-    public function capabilities(): JsonResponse
+    public function capabilities(TelephonyManager $telephony): JsonResponse
     {
         return response()->json(['data' => [
             'demo_sessions' => self::enabled(),
             'workforce_stream' => (bool) config('phase0.workforce_stream'),
+            'telephony_provider' => $telephony->active()->providerKey(),
+            'telephony_simulation' => $telephony->simulationAllowed(),
         ]])->header('Cache-Control', 'no-store');
     }
 

@@ -22,7 +22,7 @@ docker compose exec --user www-data api php artisan workforce:bootstrap "Your or
 docker compose exec --user www-data api php artisan workforce:add-team "organization-id-from-bootstrap" "Branch name" "Team name"
 ~~~
 
-Open the invitation from the SMTP inbox and create a Firebase account with the invited email. Verify the address, return to the invitation, and enroll an authenticator for administrator access. After sign-in, open **Employee management** to invite staff, change team or role, configure a callable endpoint, inspect dated memberships, or deactivate a member. The server supplies the permitted roles, branches, and teams for the current administrator.
+Open the invitation from the SMTP inbox and create a Firebase account with the invited email. Verify the address, return to the invitation, and enroll an authenticator for administrator access. After sign-in, open **Organization structure** and choose **Employee management** to invite staff, change team or role, configure a callable endpoint, inspect dated memberships, or deactivate a member. The server supplies the permitted roles, branches, and teams for the current administrator.
 
 If a pending invitation expires, use **Resend invitation** or the operator command for an initial administrator. A replacement link invalidates the prior one.
 

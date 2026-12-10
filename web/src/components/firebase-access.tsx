@@ -23,7 +23,10 @@ type Enrolment = { secret: TotpSecret; qr: string };
 
 const browserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
-export default function FirebaseAccess({ mode, resumeExisting = true }: { mode: Mode; resumeExisting?: boolean }) {
+export default function FirebaseAccess({ mode, resumeExisting = true, serviceError = "", onRetry }: {
+  mode: Mode; resumeExisting?: boolean; serviceError?: string; onRetry?: () => void;
+}) {
+  const [authView, setAuthView] = useState<"signin" | "register">(mode === "register" ? "register" : "signin");
   const [stage, setStage] = useState<Stage>(mode === "forgot" ? "credentials" : "checking");
   const [email, setEmail] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -35,6 +38,10 @@ export default function FirebaseAccess({ mode, resumeExisting = true }: { mode: 
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [errorCode, setErrorCode] = useState("");
+
+  const activeMode: Mode = mode === "signin" || mode === "register" ? authView : mode;
+  const newAccount = activeMode === "register" || (activeMode === "invite" && !inviteSignIn);
 
   async function next(state: FirebaseIdentityState, user: User) {
     if (state === "authenticated") {
@@ -83,8 +90,18 @@ export default function FirebaseAccess({ mode, resumeExisting = true }: { mode: 
       if (mode === "invite" && !/^[a-f0-9]{64}$/.test(token)) {
         setStage("invitation_required");
       } else if (auth.currentUser && resumeExisting) {
-        await auth.currentUser.reload();
-        if (active && auth.currentUser) await resume(auth.currentUser, token);
+        try {
+          await auth.currentUser.reload();
+          if (active && auth.currentUser) await resume(auth.currentUser, token);
+        } catch (cause) {
+          const code = (cause as { code?: unknown } | null)?.code;
+          if (typeof code === "string" && ["auth/user-not-found", "auth/user-token-expired", "auth/invalid-user-token", "auth/user-disabled"].includes(code)) {
+            await signOut(auth).catch(() => null);
+            if (active) setStage("credentials");
+          } else {
+            throw cause;
+          }
+        }
       } else {
         setStage("credentials");
       }
@@ -99,6 +116,7 @@ export default function FirebaseAccess({ mode, resumeExisting = true }: { mode: 
   async function run(action: () => Promise<void>) {
     setPending(true);
     setError("");
+    setErrorCode("");
     setNotice("");
     try {
       await action();
@@ -107,6 +125,8 @@ export default function FirebaseAccess({ mode, resumeExisting = true }: { mode: 
         setResolver(getMultiFactorResolver(firebaseAuth(), cause as MultiFactorError));
         setStage("challenge");
       } else {
+        const code = (cause as { code?: unknown } | null)?.code;
+        setErrorCode(typeof code === "string" ? code : "");
         setError(firebaseMessage(cause));
       }
     } finally {
@@ -115,45 +135,62 @@ export default function FirebaseAccess({ mode, resumeExisting = true }: { mode: 
   }
 
   async function requestVerification(user: User) {
-    const path = mode === "invite" ? "/activate" : "/register";
-    await sendEmailVerification(user, { url: new URL(path, window.location.origin).href });
+    const path = activeMode === "invite" ? "/activate" : "/register";
+    try {
+      await sendEmailVerification(user, { url: new URL(path, window.location.origin).href });
+    } catch (cause) {
+      if (cause instanceof FirebaseError && cause.code === "auth/unauthorized-continue-uri") {
+        await sendEmailVerification(user);
+      } else {
+        throw cause;
+      }
+    }
     setNotice("Verification email sent. Check your inbox and spam folder.");
   }
 
-  async function returnToSignIn(notice = "") {
+  async function returnToSignIn(messageNotice = "") {
     await signOut(firebaseAuth());
     if (mode !== "invite") {
-      if (notice) sessionStorage.setItem("my-connect-signin-notice", notice);
-      window.location.replace("/");
+      if (messageNotice) sessionStorage.setItem("my-connect-signin-notice", messageNotice);
+      window.location.replace("/signin");
       return;
     }
     setEnrolment(undefined);
     setResolver(undefined);
     setInviteSignIn(true);
     setStage("credentials");
-    setNotice(notice);
+    setNotice(messageNotice);
   }
 
   useEffect(() => {
     if (mode !== "signin") return;
-    const notice = sessionStorage.getItem("my-connect-signin-notice");
-    if (notice) {
+    const savedNotice = sessionStorage.getItem("my-connect-signin-notice");
+    if (savedNotice) {
       sessionStorage.removeItem("my-connect-signin-notice");
-      queueMicrotask(() => setNotice(notice));
+      queueMicrotask(() => setNotice(savedNotice));
     }
   }, [mode]);
 
-  const newAccount = mode === "register" || (mode === "invite" && !inviteSignIn);
+  function switchAuthView(nextView: "signin" | "register") {
+    setAuthView(nextView);
+    setError("");
+    setErrorCode("");
+    setNotice("");
+  }
 
   async function credentials(values: FormData) {
     const address = String(values.get("email")).trim();
     const auth = firebaseAuth();
     setEmail(address);
-    if (mode === "forgot") {
+    if (activeMode === "forgot") {
       try {
-        await sendPasswordResetEmail(auth, address, { url: new URL("/", window.location.origin).href });
+        await sendPasswordResetEmail(auth, address, { url: new URL("/signin", window.location.origin).href });
       } catch (cause) {
-        if (!(cause instanceof FirebaseError) || cause.code !== "auth/user-not-found") throw cause;
+        if (cause instanceof FirebaseError && cause.code === "auth/unauthorized-continue-uri") {
+          await sendPasswordResetEmail(auth, address);
+        } else if (!(cause instanceof FirebaseError) || cause.code !== "auth/user-not-found") {
+          throw cause;
+        }
       }
       setStage("reset_sent");
       return;
@@ -166,7 +203,7 @@ export default function FirebaseAccess({ mode, resumeExisting = true }: { mode: 
     }
     const { user } = await createUserWithEmailAndPassword(auth, address, password);
     setStage("verify");
-    if (mode === "register") await updateProfile(user, { displayName: String(values.get("name")).trim() });
+    if (activeMode === "register") await updateProfile(user, { displayName: String(values.get("name")).trim() });
     await requestVerification(user);
   }
 
@@ -187,7 +224,7 @@ export default function FirebaseAccess({ mode, resumeExisting = true }: { mode: 
     } catch {
       throw new Error("Choose a valid business time zone.");
     }
-    await setDoc(onboardingDocument(user.uid), settings);
+    await setDoc(onboardingDocument(user.uid), settings).catch(() => null);
     await next(await api.register({
       name: settings.name, organization: settings.organization, branch: settings.branch, timezone: settings.timezone,
       id_token: await user.getIdToken(true),
@@ -210,8 +247,8 @@ export default function FirebaseAccess({ mode, resumeExisting = true }: { mode: 
     };
   }
 
-  let title = mode === "register" ? "Create your account" : mode === "invite" ? "Join your workspace"
-    : mode === "forgot" ? "Reset your password" : "Sign in";
+  let title = activeMode === "register" ? "Create your account" : activeMode === "invite" ? "Join your workspace"
+    : activeMode === "forgot" ? "Reset your password" : "Sign in";
   if (stage === "setup") title = "Set up your workspace";
   if (stage === "verify") title = "Verify your email";
   if (stage === "enroll") title = "Set up your authenticator";
@@ -220,12 +257,12 @@ export default function FirebaseAccess({ mode, resumeExisting = true }: { mode: 
   if (pagesPreview) return <AuthSection title={title} description="Account access is available on the connected deployment.">
     <Link href="/welcome">Back to MY CONNECT</Link>
   </AuthSection>;
-  const ownerSetup = mode === "register" || stage === "setup";
+  const ownerSetup = activeMode === "register" || stage === "setup";
   const reachedVerification = ["verify", "setup", "enroll", "challenge"].includes(stage);
   const verified = ["setup", "enroll", "challenge"].includes(stage);
 
   return (
-    <AuthSection title={title} description={stage === "credentials" && mode === "register"
+    <AuthSection title={title} description={stage === "credentials" && activeMode === "register"
       ? "Create a MY CONNECT workspace as its first administrator." : undefined}
       aside={ownerSetup ? <OnboardingTracker steps={[
         { id: "account", title: "Create your account", description: "Add your name, work email, and password.", done: reachedVerification },
@@ -236,17 +273,50 @@ export default function FirebaseAccess({ mode, resumeExisting = true }: { mode: 
       {ownerSetup && <p className={styles.mobileProgress}>
         {stage === "setup" ? 3 : verified ? 2 : reachedVerification ? 1 : 0} of 4 steps completed
       </p>}
+      {stage === "credentials" && (mode === "signin" || mode === "register") && (
+        <div className={styles.modeSwitch} role="group" aria-label="Authentication mode">
+          <button type="button" aria-pressed={activeMode === "signin"} onClick={() => switchAuthView("signin")}>Sign in</button>
+          <button type="button" aria-pressed={activeMode === "register"} onClick={() => switchAuthView("register")}>Create account</button>
+        </div>
+      )}
       {stage === "checking" && <p role="status">Checking your account…</p>}
       {notice && <p role="status">{notice}</p>}
+      {serviceError && <div role="alert" className="error"><p>{serviceError}</p>
+        {onRetry && <button type="button" onClick={onRetry}>Retry connection</button>}</div>}
       {error && <p role="alert" className="error">{error}</p>}
+      {stage === "credentials" && errorCode === "auth/email-already-in-use" && (
+        <button
+          type="button"
+          className={styles.inlineAction}
+          disabled={pending}
+          onClick={() => {
+            if (activeMode === "invite") setInviteSignIn(true);
+            else switchAuthView("signin");
+            setError("");
+            setErrorCode("");
+          }}
+        >
+          Sign in with {email || "this email"} instead
+        </button>
+      )}
+      {stage === "credentials" && errorCode === "auth/invalid-credential" && activeMode === "signin" && (
+        <button
+          type="button"
+          className={styles.inlineAction}
+          disabled={pending}
+          onClick={() => switchAuthView("register")}
+        >
+          New user? Create an account with {email || "this email"}
+        </button>
+      )}
       {stage === "credentials" && <form className="identity-form" onSubmit={submit(credentials)}>
-        {mode === "register" && <FormField id="name" label="Your full name">
+        {activeMode === "register" && <FormField id="name" label="Your full name">
           <input id="name" name="name" autoComplete="name" required maxLength={150} />
         </FormField>}
         <FormField id="email" label="Work email">
-          <input id="email" name="email" type="email" autoComplete="username" defaultValue={email} required maxLength={254} />
+          <input id="email" name="email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required maxLength={254} />
         </FormField>
-        {mode !== "forgot" && <FormField id="password" label="Password">
+        {activeMode !== "forgot" && <FormField id="password" label="Password">
           <div className={styles.password}>
             <input id="password" name="password" type={showPassword ? "text" : "password"}
               autoComplete={newAccount ? "new-password" : "current-password"} required minLength={newAccount ? 12 : undefined} />
@@ -254,25 +324,25 @@ export default function FirebaseAccess({ mode, resumeExisting = true }: { mode: 
           </div>
           {newAccount && <small>Use at least 12 characters.</small>}
         </FormField>}
-        {mode === "signin" && <Link href="/forgot-password">Forgot password?</Link>}
+        {activeMode === "signin" && <Link href="/forgot-password">Forgot password?</Link>}
         <button type="submit" className="primary" disabled={pending}>
-          {pending ? "Please wait…" : mode === "forgot" ? "Send reset link" : newAccount ? "Create account" : "Sign in"}
+          {pending ? "Please wait…" : activeMode === "forgot" ? "Send reset link" : newAccount ? "Create account" : "Sign in"}
         </button>
-        {mode === "signin" && <>
-          <p className="identity-switch">New to MY CONNECT? <Link href="/register">Create a workspace</Link></p>
+        {activeMode === "signin" && <>
+          <p className="identity-switch">New to MY CONNECT? <button type="button" className="text-button" onClick={() => switchAuthView("register")}>Create a workspace</button></p>
           <Link href="/?auth=legacy">Sign in with an existing workspace account</Link>
         </>}
-        {mode === "register" && <>
-          <p className="identity-switch">Already have an account? <Link href="/">Sign in</Link></p>
+        {activeMode === "register" && <>
+          <p className="identity-switch">Already have an account? <button type="button" className="text-button" onClick={() => switchAuthView("signin")}>Sign in</button></p>
           <p className="identity-switch">Joining an existing workspace? Open the invitation in your email.</p>
         </>}
-        {mode === "invite" && <button type="button" className="text-button" disabled={pending}
+        {activeMode === "invite" && <button type="button" className="text-button" disabled={pending}
           onClick={() => setInviteSignIn(!inviteSignIn)}>{inviteSignIn ? "Create a new account" : "Sign in with my account"}</button>}
-        {mode === "forgot" && <Link href="/">Back to sign-in</Link>}
+        {activeMode === "forgot" && <Link href="/signin">Back to sign-in</Link>}
       </form>}
       {stage === "verify" && <div className="identity-form">
         <p>Verify <strong>{email}</strong> using the link from MY CONNECT, then continue here.</p>
-        {mode === "invite" && <p>Keep your original invitation open so we can finish joining your workspace.</p>}
+        {activeMode === "invite" && <p>Keep your original invitation open so we can finish joining your workspace.</p>}
         <button type="button" className="primary" disabled={pending} onClick={() => void run(async () => {
           const user = currentUser();
           await user.reload();
@@ -346,7 +416,7 @@ export default function FirebaseAccess({ mode, resumeExisting = true }: { mode: 
         <button type="submit" className="primary" disabled={pending}>Verify</button>
         <button type="button" className="text-button" disabled={pending} onClick={() => { setResolver(undefined); setStage("credentials"); setError(""); }}>Back to sign-in</button>
       </form>}
-      {stage === "reset_sent" && <p role="status">If an account exists for that address, Firebase will send a password reset link. <Link href="/">Back to sign-in</Link></p>}
+      {stage === "reset_sent" && <p role="status">If an account exists for that address, Firebase will send a password reset link. <Link href="/signin">Back to sign-in</Link></p>}
       {stage === "invitation_required" && <div className="identity-form">
         <p>Open the original workspace invitation from your email to finish joining.</p>
         <button type="button" className="text-button" disabled={pending} onClick={() => void run(() => returnToSignIn())}>Use a different account</button>

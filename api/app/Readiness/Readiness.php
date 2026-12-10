@@ -3,6 +3,7 @@
 namespace App\Readiness;
 
 use App\Jobs\InfrastructureProbe;
+use App\Support\TlsBundle;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -208,7 +209,11 @@ final class Readiness
             if ($url === '') {
                 return ['missing', 'READINESS_GATEWAY_URL is not set, so /up was not reached.'];
             }
-            $response = Http::timeout(self::PROBE_TIMEOUT)->get($url.'/up');
+            $client = Http::timeout(self::PROBE_TIMEOUT);
+            if (($caBundle = TlsBundle::caBundle()) !== null) {
+                $client = $client->withOptions(['verify' => $caBundle]);
+            }
+            $response = $client->get($url.'/up');
 
             return $response->successful()
                 ? ['pass', "{$url}/up answered {$response->status()}."]
@@ -228,7 +233,8 @@ final class Readiness
                 return ['missing', 'TELEPHONY_PROVIDER is not set to exotel.'];
             }
             if ($response->successful()) {
-                $account = $response->json();
+                $payload = $this->decodeExotel($response);
+                $account = $payload['Account'] ?? $payload;
 
                 return ['pass', 'Exotel account '.($account['FriendlyName'] ?? $configured['account_sid']).' answered with '.($account['Type'] ?? 'an unknown').' type.'];
             }
@@ -255,7 +261,12 @@ final class Readiness
             if (! $response->successful()) {
                 return ['fail', $this->providerError($response, 'Exotel rejected the number request.')];
             }
-            $owned = collect($response->json('IncomingPhoneNumber') ?? [])
+            $payload = $this->decodeExotel($response);
+            $rawNumbers = $payload['IncomingPhoneNumber'] ?? [];
+            if (is_array($rawNumbers) && isset($rawNumbers['PhoneNumber'])) {
+                $rawNumbers = [$rawNumbers];
+            }
+            $owned = collect(is_array($rawNumbers) ? $rawNumbers : [])
                 ->map(fn (array $number): string => $this->digits((string) ($number['PhoneNumber'] ?? '')))->all();
             $lost = array_values(array_filter($numbers, fn (string $number): bool => ! in_array($this->digits($number), $owned, true)));
 
@@ -318,10 +329,32 @@ final class Readiness
             return null;
         }
         $exotel = config('readiness.telephony.exotel');
+        $client = Http::withBasicAuth($exotel['api_key'], $exotel['api_token'])
+            ->timeout(self::PROBE_TIMEOUT)->retry(1, 250);
+        if (($caBundle = TlsBundle::caBundle()) !== null) {
+            $client = $client->withOptions(['verify' => $caBundle]);
+        }
 
-        return Http::withBasicAuth($exotel['api_key'], $exotel['api_token'])
-            ->timeout(self::PROBE_TIMEOUT)->retry(1, 250)
-            ->get('https://'.$exotel['subdomain'].'/v1/'.$path, $query);
+        return $client->get('https://'.$exotel['subdomain'].'/v1/'.$path, $query);
+    }
+
+    private function decodeExotel(Response $response): array
+    {
+        $json = $response->json();
+        if (is_array($json)) {
+            return $json;
+        }
+        $body = trim($response->body());
+        if ($body === '' || ! str_starts_with($body, '<')) {
+            return [];
+        }
+        $xml = @simplexml_load_string($body, 'SimpleXMLElement', LIBXML_NOCDATA | LIBXML_NONET);
+        if ($xml === false) {
+            return [];
+        }
+        $decoded = json_decode(json_encode($xml, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+
+        return is_array($decoded) ? $decoded : [];
     }
 
     private function providerError(Response $response, string $fallback): string

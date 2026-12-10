@@ -9,6 +9,8 @@ const config = {
   storageBucket: "my-connect-63690.firebasestorage.app",
   messagingSenderId: "190329077421",
   appId: "1:190329077421:web:a640986bdd349e801dd024",
+  // Required for Firestore Database
+  databaseURL: "https://my-connect-63690-default-rtdb.firebaseio.com",
 };
 
 function firebaseApp() {
@@ -38,7 +40,7 @@ export function onboardingDocument(uid: string) {
   return doc(getFirestore(firebaseApp()), "workspaceOnboarding", uid);
 }
 
-export function firebaseMessage(cause: unknown): string {
+export function firebaseMessage(cause: unknown) {
   const code = (cause as { code?: unknown } | null)?.code;
   switch (code) {
     case "auth/invalid-credential":
@@ -63,7 +65,7 @@ export function firebaseMessage(cause: unknown): string {
       return "Sign in again to set up your authenticator.";
     case "auth/weak-password":
     case "auth/password-does-not-meet-requirements":
-      return "Choose a stronger password that meets the project’s password policy.";
+      return "Choose a stronger password that meets the project's password policy.";
     case "permission-denied":
       return "Workspace preferences could not be accessed. Ask your administrator to check the Firestore setup.";
     default:

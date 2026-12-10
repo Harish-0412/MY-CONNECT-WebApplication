@@ -1018,6 +1018,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/telephony/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List scoped call sessions */
+        get: operations["listCalls"];
+        put?: never;
+        /** Initiate an outbound call session */
+        post: operations["initiateCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/telephony/calls/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one scoped call session and its legs */
+        get: operations["showCall"];
+        put?: never;
+        post?: never;
+        /** Delete an unaccepted or local failed call attempt */
+        delete: operations["deleteCall"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/telephony/calls/{id}/abort": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Abort a pre-connected requested or ringing call and release reservations */
+        post: operations["abortCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/telephony/calls/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a synthetic provider event for local or fake-provider verification */
+        post: operations["simulateCallEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/telephony/admission-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read outbound admission status, quotas, and active call/disposition guards */
+        get: operations["telephonyAdmissionContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/telephony/endpoint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Configure or update the signed-in employee's approved calling endpoint */
+        put: operations["updateTelephonyEndpoint"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/telephony/calls/{id}/disposition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save the required disposition outcome for a terminal call */
+        post: operations["resolveCallDisposition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/telephony/dispositions/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List pending, supervisor-queued, or completed call dispositions in scope */
+        get: operations["listPendingDispositions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/telephony/dispositions/{id}/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Append a supervisor correction to a completed disposition while preserving original attribution */
+        post: operations["correctCallDisposition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/telephony/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List scoped callback and follow-up tasks */
+        get: operations["listTelephonyTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/telephony/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Complete, reschedule, reassign, escalate, or cancel a task */
+        patch: operations["updateTelephonyTask"];
+        trace?: never;
+    };
+    "/api/v1/telephony/tasks/{id}/call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Place an outbound callback linked to a task */
+        post: operations["placeTaskCallback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/telephony/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List provider event inbox rows for operational review */
+        get: operations["listTelephonyInbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/telephony/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reconcile stale non-terminal call sessions with the active provider */
+        post: operations["reconcileTelephonyCalls"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1390,6 +1630,15 @@ export interface components {
         StructureItem: {
             id: string;
             name: string;
+            description?: string | null;
+            location?: string | null;
+            /** Format: email */
+            leader_email?: string | null;
+            member_capacity?: number | null;
+            /** @description Active people in this item */
+            member_count?: number;
+            department_count?: number;
+            team_count?: number;
             revision: number;
             branch_id?: string;
             department_id?: string | null;
@@ -1404,6 +1653,13 @@ export interface components {
         };
         StructureWrite: {
             name: string;
+            description?: string | null;
+            /** @description Branches only */
+            location?: string | null;
+            /** Format: email */
+            leader_email?: string | null;
+            /** @description Branches and teams only */
+            member_capacity?: number | null;
             reason: string;
         };
         OrganizationSettings: components["schemas"]["StructureWrite"] & components["schemas"]["Revision"] & {
@@ -1525,7 +1781,7 @@ export interface components {
                 team_id: string | null;
                 team_name: string | null;
             };
-            permissions: ("workspace.read" | "directory.read" | "structure.read" | "organization.manage" | "branches.manage" | "teams.manage" | "workforce.manage" | "governance.manage" | "governance.audit.read" | "crm.read" | "crm.intake" | "crm.import" | "crm.assign" | "privacy.read" | "privacy.manage")[];
+            permissions: ("workspace.read" | "directory.read" | "structure.read" | "organization.manage" | "branches.manage" | "teams.manage" | "workforce.manage" | "governance.manage" | "governance.audit.read" | "crm.read" | "crm.intake" | "crm.import" | "crm.assign" | "privacy.read" | "privacy.manage" | "notification.read" | "notification.manage" | "schedule.read" | "schedule.manage" | "workflow.override" | "telephony.read" | "telephony.call" | "telephony.manual_dial" | "telephony.dispositions.resolve" | "telephony.tasks.manage")[];
         };
         WorkspaceDashboard: {
             timezone: string;
@@ -1597,6 +1853,219 @@ export interface components {
             /** Format: date-time */
             occurred_at: string;
             duration_seconds?: number;
+        };
+        InitiateCallInput: {
+            /** Format: uuid */
+            request_id: string;
+            lead_id?: string | null;
+            destination?: string | null;
+            country?: string | null;
+            /** @enum {string} */
+            purpose?: "lead_follow_up" | "manual" | "callback";
+        };
+        SimulateCallEventInput: {
+            /** @enum {string} */
+            type: "initiated" | "ringing" | "answered" | "transferred" | "terminal" | "missed" | "recording_ready";
+            event_id?: string | null;
+            /** @enum {string|null} */
+            terminal_outcome?: "completed" | "busy" | "no_answer" | "failed" | "missed" | "cancelled" | null;
+            duration_seconds?: number | null;
+        };
+        CallDispositionSummary: {
+            id: string;
+            /** @enum {string} */
+            status: "pending" | "completed" | "supervisor_queue";
+            technical_outcome: string;
+        };
+        CallLeg: {
+            id: string;
+            role: string;
+            provider_leg_id?: string | null;
+            employee_id?: string | null;
+            employee_name?: string | null;
+            endpoint_masked?: string | null;
+            transfer_order: number;
+            /** @enum {string} */
+            state: "requested" | "ringing" | "connected" | "terminal";
+            terminal_outcome?: string | null;
+            disposition_candidate: boolean;
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            ringing_at?: string | null;
+            /** Format: date-time */
+            connected_at?: string | null;
+            /** Format: date-time */
+            ended_at?: string | null;
+            duration_seconds?: number | null;
+        };
+        CallSession: {
+            id: string;
+            request_id: string;
+            /** @enum {string} */
+            direction: "outbound" | "inbound";
+            purpose: string;
+            provider: string;
+            provider_call_id?: string | null;
+            public_identity?: string | null;
+            destination_masked?: string | null;
+            /** @enum {string} */
+            state: "requested" | "ringing" | "connected" | "terminal";
+            terminal_outcome?: string | null;
+            provider_status?: string | null;
+            branch_id?: string | null;
+            branch_name?: string | null;
+            team_id?: string | null;
+            team_name?: string | null;
+            employee_id?: string | null;
+            employee_name?: string | null;
+            lead_id?: string | null;
+            lead_title?: string | null;
+            contact_id?: string | null;
+            contact_name?: string | null;
+            duration_seconds?: number | null;
+            customer_duration_seconds?: number | null;
+            reconcile_attempts: number;
+            /** Format: date-time */
+            requested_at: string;
+            /** Format: date-time */
+            ringing_at?: string | null;
+            /** Format: date-time */
+            connected_at?: string | null;
+            /** Format: date-time */
+            ended_at?: string | null;
+            disposition?: components["schemas"]["CallDispositionSummary"] | null;
+            dispatch_error?: string | null;
+        };
+        CallSessionDetail: components["schemas"]["CallSession"] & {
+            legs: components["schemas"]["CallLeg"][];
+        };
+        ProviderInboxItem: {
+            id: string;
+            provider: string;
+            event_key: string;
+            provider_call_id?: string | null;
+            request_id?: string | null;
+            event_type: string;
+            processing_status: string;
+            attempts: number;
+            last_error?: string | null;
+            /** Format: date-time */
+            occurred_at?: string | null;
+            /** Format: date-time */
+            received_at: string;
+            /** Format: date-time */
+            processed_at?: string | null;
+        };
+        AdmissionContext: {
+            timezone: string;
+            endpoint_configured: boolean;
+            endpoint_masked: string | null;
+            endpoint_is_caller_id: boolean;
+            manual_dial_allowed: boolean;
+            active_call_id: string | null;
+            pending_dispositions: number;
+            employee_daily_used: number;
+            employee_daily_limit: number;
+            account_active_outbound: number;
+            account_outbound_capacity: number;
+            reserved_inbound_headroom: number;
+        };
+        ResolveDispositionInput: {
+            /** Format: uuid */
+            request_id?: string | null;
+            one_tap?: boolean;
+            catalog_item_id?: string | null;
+            outcome_label?: string | null;
+            notes?: string | null;
+            reason?: string | null;
+            stage_id?: string | null;
+            /** Format: date-time */
+            follow_up_at?: string | null;
+            follow_up_title?: string | null;
+            create_retry_task?: boolean;
+        };
+        CorrectDispositionInput: {
+            /** Format: uuid */
+            request_id?: string | null;
+            catalog_item_id?: string | null;
+            outcome_label?: string | null;
+            notes?: string | null;
+            reason: string;
+        };
+        CallDispositionEvent: {
+            id: string;
+            kind: string;
+            actor_employee_id: string;
+            actor_name?: string | null;
+            actor_role: string;
+            outcome_label?: string | null;
+            notes?: string | null;
+            reason?: string | null;
+            /** Format: date-time */
+            occurred_at: string;
+        };
+        CallDispositionItem: {
+            id: string;
+            call_session_id: string;
+            /** @enum {string} */
+            status: "pending" | "supervisor_queue" | "completed";
+            technical_outcome: string;
+            one_tap_eligible: boolean;
+            is_one_tap: boolean;
+            outcome_label?: string | null;
+            catalog_item_id?: string | null;
+            catalog_revision?: number | null;
+            notes?: string | null;
+            resolution_reason?: string | null;
+            direction?: string;
+            destination_masked?: string | null;
+            duration_seconds?: number | null;
+            lead_id?: string | null;
+            lead_title?: string | null;
+            contact_name?: string | null;
+            branch_id?: string | null;
+            branch_name?: string | null;
+            team_id?: string | null;
+            team_name?: string | null;
+            accountable_employee_id?: string | null;
+            accountable_employee_name?: string | null;
+            resolved_by_employee_id?: string | null;
+            resolved_by_name?: string | null;
+            follow_up_task_id?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            resolved_at?: string | null;
+            events: components["schemas"]["CallDispositionEvent"][];
+        };
+        TelephonyTask: {
+            id: string;
+            /** @enum {string} */
+            kind: "follow_up" | "missed_call_callback";
+            title: string;
+            /** @enum {string} */
+            status: "open" | "completed" | "cancelled" | "escalated";
+            attempts: number;
+            is_overdue: boolean;
+            /** Format: date-time */
+            due_at: string;
+            /** Format: date-time */
+            sla_due_at?: string | null;
+            /** Format: date-time */
+            completed_at?: string | null;
+            notes?: string | null;
+            branch_id?: string | null;
+            branch_name?: string | null;
+            team_id?: string | null;
+            team_name?: string | null;
+            assigned_employee_id?: string | null;
+            assigned_employee_name?: string | null;
+            lead_id?: string | null;
+            lead_title?: string | null;
+            contact_id?: string | null;
+            contact_name?: string | null;
+            call_session_id?: string | null;
         };
     };
     responses: {
@@ -1708,6 +2177,8 @@ export interface operations {
                         data: {
                             demo_sessions: boolean;
                             workforce_stream: boolean;
+                            telephony_provider: string;
+                            telephony_simulation: boolean;
                         };
                     };
                 };
@@ -3594,6 +4065,521 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["PrivilegedAuditEntry"][];
                         meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    listCalls: {
+        parameters: {
+            query?: {
+                state?: "requested" | "ringing" | "connected" | "terminal";
+                direction?: "outbound" | "inbound";
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped call sessions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CallSession"][];
+                        meta: components["schemas"]["Pagination"] & {
+                            active_call_id: string | null;
+                            pending_dispositions: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    initiateCall: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InitiateCallInput"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay of an existing call session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CallSessionDetail"];
+                        replayed: boolean;
+                    };
+                };
+            };
+            /** @description Call session created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CallSessionDetail"];
+                        replayed: boolean;
+                    };
+                };
+            };
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    showCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Call session detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CallSessionDetail"];
+                    };
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteCall: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unaccepted call session deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    abortCall: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Aborted call session detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CallSessionDetail"];
+                    };
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    simulateCallEvent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulateCallEventInput"];
+            };
+        };
+        responses: {
+            /** @description Event ingested and applied */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CallSessionDetail"];
+                        ingest: {
+                            status: string;
+                            inbox_id: string | null;
+                            event_type: string;
+                        };
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    telephonyAdmissionContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Admission context */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdmissionContext"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    updateTelephonyEndpoint: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    endpoint: string;
+                    country?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated admission context */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdmissionContext"];
+                    };
+                };
+            };
+            422: components["responses"]["Error"];
+        };
+    };
+    resolveCallDisposition: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveDispositionInput"];
+            };
+        };
+        responses: {
+            /** @description Updated call session detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CallSessionDetail"];
+                        replayed: boolean;
+                    };
+                };
+            };
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listPendingDispositions: {
+        parameters: {
+            query?: {
+                status?: "pending" | "supervisor_queue" | "completed";
+                include_completed?: boolean;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped disposition items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CallDispositionItem"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    correctCallDisposition: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectDispositionInput"];
+            };
+        };
+        responses: {
+            /** @description Updated call session detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CallSessionDetail"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listTelephonyTasks: {
+        parameters: {
+            query?: {
+                status?: "open" | "completed" | "cancelled" | "escalated";
+                kind?: "follow_up" | "missed_call_callback";
+                overdue?: boolean;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped tasks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TelephonyTask"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    updateTelephonyTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status?: "open" | "completed" | "cancelled" | "escalated";
+                    /** Format: date-time */
+                    due_at?: string;
+                    assigned_employee_id?: string | null;
+                    notes?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TelephonyTask"];
+                    };
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    placeTaskCallback: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    request_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Idempotent replay of callback call */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CallSessionDetail"];
+                        replayed: boolean;
+                    };
+                };
+            };
+            /** @description Callback call initiated */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CallSessionDetail"];
+                        replayed: boolean;
+                    };
+                };
+            };
+            409: components["responses"]["Error"];
+        };
+    };
+    listTelephonyInbox: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Provider event inbox entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProviderInboxItem"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    reconcileTelephonyCalls: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reconciliation summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            checked: number;
+                            reconciled: number;
+                            uncertain: number;
+                        };
                     };
                 };
             };

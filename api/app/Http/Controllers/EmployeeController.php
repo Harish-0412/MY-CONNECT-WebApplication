@@ -130,6 +130,8 @@ final class EmployeeController
             ...($invite ? ['email' => ['required', 'email', 'max:254']] : [
                 'revision' => ['required', 'integer', 'min:1'], 'reason' => ['nullable', 'string', 'max:500'],
             ]),
+        ], [
+            'endpoint.regex' => 'Enter the call endpoint with + and the country code, for example +918047286302, or as a SIP address such as sip:desk@example.com.',
         ]);
     }
 

@@ -6,6 +6,9 @@ use App\Http\Controllers\CrmController;
 use App\Http\Controllers\CrmImportController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\ReadinessController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\ScheduleController;
+  use App\Http\Controllers\WorkflowController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemoSessionController;
 use App\Http\Controllers\EmployeeController;
@@ -13,6 +16,8 @@ use App\Http\Controllers\GovernanceController;
 use App\Http\Controllers\IdentityController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\RegistrationController;
+use App\Http\Controllers\TelephonyController;
+use App\Http\Controllers\TelephonyWebhookController;
 use App\Http\Controllers\WorkforceStreamController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Middleware\RequireIdentitySession;
@@ -24,6 +29,9 @@ Route::prefix('v1')->group(function (): void {
     if (DemoSessionController::enabled()) {
         Route::post('/demo/session', [DemoSessionController::class, 'store'])->middleware('throttle:30,1');
     }
+
+    Route::match(['get', 'post'], '/telephony/webhooks/{provider}', TelephonyWebhookController::class)
+        ->middleware('throttle:120,1');
 
     Route::delete('/session', [IdentityController::class, 'logout']);
     Route::prefix('identity')->middleware('throttle:identity')->group(function (): void {
@@ -110,12 +118,53 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/runs', 'run')->middleware('throttle:10,1');
             Route::post('/approvals', 'approve');
         });
+        Route::prefix('telephony')->middleware(RequireIdentitySession::class.':workforce')->controller(TelephonyController::class)->group(function (): void {
+            Route::get('/admission-context', 'admissionContext');
+            Route::put('/endpoint', 'updateEndpoint')->middleware('throttle:15,1');
+            Route::get('/calls', 'index');
+            Route::post('/calls', 'store')->middleware('throttle:30,1');
+            Route::get('/calls/{id}', 'show');
+            Route::post('/calls/{id}/abort', 'abort');
+            Route::delete('/calls/{id}', 'destroy');
+            Route::post('/calls/{id}/events', 'simulate')->middleware('throttle:60,1');
+            Route::post('/calls/{id}/disposition', 'disposition');
+            Route::get('/dispositions/pending', 'pendingDispositions');
+            Route::post('/dispositions/{id}/correct', 'correctDisposition');
+            Route::get('/tasks', 'tasks');
+            Route::patch('/tasks/{id}', 'updateTask');
+            Route::post('/tasks/{id}/call', 'callTask')->middleware('throttle:30,1');
+            Route::get('/inbox', 'inbox');
+            Route::post('/reconcile', 'reconcile')->middleware('throttle:10,1');
+        });
         Route::prefix('governance')->middleware(RequireIdentitySession::class.':workforce')->group(function (): void {
             Route::get('/administrators', [GovernanceController::class, 'administrators']);
             Route::post('/administrators', [GovernanceController::class, 'invite'])->middleware('throttle:identity');
             Route::post('/administrators/{employee}/resend', [GovernanceController::class, 'resend'])->middleware('throttle:identity');
             Route::post('/administrators/{employee}/deactivate', [GovernanceController::class, 'deactivate']);
             Route::get('/audit', [GovernanceController::class, 'audit']);
+        });
+        Route::prefix('notifications')->middleware(RequireIdentitySession::class.':workforce')->group(function (): void {
+            Route::get('/', [NotificationController::class, 'index']);
+            Route::get('/unread-count', [NotificationController::class, 'unreadCount']);
+            Route::get('/{id}', [NotificationController::class, 'show']);
+            Route::patch('/{id}/read', [NotificationController::class, 'markRead']);
+            Route::patch('/{id}/acknowledge', [NotificationController::class, 'acknowledge']);
+            Route::post('/{id}/cancel', [NotificationController::class, 'cancel']);
+            Route::get('/{id}/delivery-status', [NotificationController::class, 'deliveryStatus']);
+        });
+        Route::prefix('schedules')->middleware(RequireIdentitySession::class.':workforce')->group(function (): void {
+            Route::get('/', [ScheduleController::class, 'index']);
+            Route::post('/', [ScheduleController::class, 'store']);
+            Route::get('/recipients', [ScheduleController::class, 'recipients']);
+            Route::get('/calendar', [ScheduleController::class, 'calendar']);
+            Route::get('/upcoming', [ScheduleController::class, 'upcoming']);
+            Route::get('/{id}', [ScheduleController::class, 'show']);
+            Route::patch('/{id}', [ScheduleController::class, 'update']);
+        });
+        Route::prefix('workflow')->middleware(RequireIdentitySession::class.':workforce')->group(function (): void {
+            Route::get('/policies', [WorkflowController::class, 'policies']);
+            Route::put('/policies', [WorkflowController::class, 'savePolicy']);
+            Route::get('/tasks', [WorkflowController::class, 'tasks']);
         });
     });
 });

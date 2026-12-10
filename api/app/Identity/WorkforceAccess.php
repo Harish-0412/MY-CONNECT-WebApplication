@@ -65,13 +65,18 @@ final class WorkforceAccess
             return $base;
         }
 
-        return array_merge($base, ['crm.read'], match ($employee->role) {
+        return array_merge($base, ['crm.read', 'notification.read', 'schedule.read', 'telephony.read', 'telephony.call', 'telephony.manual_dial'], match ($employee->role) {
             'super_admin' => ['structure.read', 'organization.manage', 'branches.manage', 'teams.manage',
                 'workforce.manage', 'governance.manage', 'governance.audit.read', 'crm.intake',
-                'crm.import', 'crm.assign', 'privacy.read', 'privacy.manage'],
+                'crm.import', 'crm.assign', 'privacy.read', 'privacy.manage',
+                'notification.manage', 'schedule.manage', 'workflow.override',
+                'telephony.dispositions.resolve', 'telephony.tasks.manage'],
             'branch_admin' => ['structure.read', 'teams.manage', 'workforce.manage', 'crm.intake',
-                'crm.import', 'crm.assign', 'privacy.read', 'privacy.manage'],
-            'team_leader' => ['structure.read', 'crm.assign'],
+                'crm.import', 'crm.assign', 'privacy.read', 'privacy.manage',
+                'notification.manage', 'schedule.manage', 'workflow.override',
+                'telephony.dispositions.resolve', 'telephony.tasks.manage'],
+            'team_leader' => ['structure.read', 'crm.assign', 'schedule.manage',
+                'telephony.dispositions.resolve', 'telephony.tasks.manage'],
             default => [],
         });
     }

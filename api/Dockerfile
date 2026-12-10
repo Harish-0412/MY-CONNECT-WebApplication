@@ -3,8 +3,8 @@ FROM composer:2 AS composer
 FROM php:8.4-apache-bookworm AS base
 WORKDIR /app/api
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libzip-dev unzip \
-    && docker-php-ext-install pdo_mysql pcntl zip \
+    && apt-get install -y --no-install-recommends libpq-dev libzip-dev unzip \
+    && docker-php-ext-install pdo_mysql pdo_pgsql pcntl zip \
     && a2enmod rewrite \
     && sed -ri 's!/var/www/html!/app/api/public!g' /etc/apache2/sites-available/*.conf \
     && printf '%s\n' '<Directory /app/api/public>' '  AllowOverride All' '  Require all granted' '</Directory>' > /etc/apache2/conf-available/my-connect.conf \
@@ -30,4 +30,7 @@ COPY api/ ./
 COPY fixtures/ /app/fixtures/
 RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views \
     && composer dump-autoload --no-dev --optimize --no-interaction \
-    && chown -R www-data:www-data storage bootstrap/cache
+    && chown -R www-data:www-data storage bootstrap/cache \
+    && chmod +x /app/api/docker-entrypoint.sh
+ENTRYPOINT ["/app/api/docker-entrypoint.sh"]
+CMD ["apache2-foreground"]

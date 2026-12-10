@@ -121,6 +121,7 @@ class IdentityWorkforceTest extends TestCase
     public function test_invitation_link_uses_frontend_origin_and_explains_duplicate_emails(): void
     {
         Notification::fake();
+        config(['sanctum.stateful' => array_merge(config('sanctum.stateful', []), ['my-connect-web.vercel.app'])]);
         [$manager, $branch, $team] = $this->organization();
         $manager->forceFill(['email_verified_at' => now(), 'mfa_confirmed_at' => now()])->save();
         $email = Str::lower(Str::random(12)).'@workspace.test';

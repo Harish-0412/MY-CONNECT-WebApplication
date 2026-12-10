@@ -635,11 +635,222 @@
   opacity: .78;
 }
 
+.trafficBanner {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: 0 18px 40px -34px rgba(17, 25, 19, .26);
+}
+
+.dualNumbersRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.numberCard {
+  display: grid;
+  gap: 4px;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.numberCard small {
+  font-size: .74rem;
+  font-weight: 760;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+
+.numberCard strong {
+  font-size: 1.05rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.numberCard span {
+  font-size: .79rem;
+  color: var(--muted);
+}
+
+.meterWrap {
+  display: grid;
+  gap: 8px;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.meterHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+  font-size: .85rem;
+  font-weight: 720;
+}
+
+.meterTrack {
+  position: relative;
+  display: flex;
+  height: 11px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--well);
+}
+
+.meterInbound {
+  height: 100%;
+  background: #2563eb;
+  transition: width .3s ease;
+}
+
+.meterOutbound {
+  height: 100%;
+  background: var(--accent);
+  transition: width .3s ease;
+}
+
+.meterReserve {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(37, 99, 235, .14) 0 4px,
+    rgba(37, 99, 235, .04) 4px 8px
+  );
+  border-left: 2px dashed rgba(37, 99, 235, .55);
+  pointer-events: none;
+}
+
+.meterLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: .78rem;
+  color: var(--muted);
+}
+
+.branchGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.branchCard {
+  display: grid;
+  gap: 7px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.branchCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.branchCardTop strong {
+  font-size: .9rem;
+  font-weight: 760;
+}
+
+.branchCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: .76rem;
+  color: var(--muted);
+}
+
+.presenceChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--well);
+  font-size: .76rem;
+  font-weight: 760;
+  white-space: nowrap;
+}
+
+.presenceDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: #8a948c;
+}
+
+.presenceDot[data-status="available"] {
+  background: #1e8e5a;
+}
+
+.presenceDot[data-status="on_call"] {
+  background: #d97706;
+}
+
+.presenceDot[data-status="wrap_up"] {
+  background: #2563eb;
+}
+
+.presenceDot[data-status="break"] {
+  background: #7c3aed;
+}
+
+.presenceDot[data-status="offline"] {
+  background: #8a948c;
+}
+
+.settingsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.settingsRuleBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--well);
+  font-size: .83rem;
+  color: var(--ink);
+}
+
+.auditRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
 @media (max-width: 1120px) {
   .metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .bentoGrid {
+  .bentoGrid,
+  .dualNumbersRow,
+  .settingsGrid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -648,11 +859,13 @@
   .metrics,
   .metaGrid,
   .twoCol,
-  .fieldRow {
+  .fieldRow,
+  .auditRow {
     grid-template-columns: minmax(0, 1fr);
   }
   .panel,
-  .topBar {
+  .topBar,
+  .trafficBanner {
     padding: 16px;
     border-radius: 18px;
   }

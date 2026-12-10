@@ -46,7 +46,8 @@ final class ExotelProvider implements TelephonyProvider
 
     public function initiateCall(array $request): ProviderDispatchResult
     {
-        $settings = $this->settings();
+        $override = is_array($request['exotel_settings'] ?? null) ? $request['exotel_settings'] : [];
+        $settings = $this->mergeSettings($override);
         if (! $this->isConfigured($settings)) {
             return new ProviderDispatchResult(
                 status: 'rejected',
@@ -82,7 +83,7 @@ final class ExotelProvider implements TelephonyProvider
             if (($caBundle = TlsBundle::caBundle()) !== null) {
                 $client = $client->withOptions(['verify' => $caBundle]);
             }
-            $response = $client->post($this->endpoint('Calls/connect.json'), $form);
+            $response = $client->post($this->endpoint('Calls/connect.json', $settings), $form);
         } catch (ConnectionException $exception) {
             $message = $this->sanitizeError($exception->getMessage());
             $localTlsOrDns = str_contains($message, 'cURL error 60')
@@ -263,6 +264,23 @@ final class ExotelProvider implements TelephonyProvider
     }
 
     /**
+     * @param  array<string, mixed>  $override
+     * @return array<string, mixed>
+     */
+    private function mergeSettings(array $override): array
+    {
+        $base = $this->settings();
+
+        return [
+            'subdomain' => filled($override['subdomain'] ?? null) ? $override['subdomain'] : $base['subdomain'],
+            'account_sid' => filled($override['account_sid'] ?? null) ? $override['account_sid'] : $base['account_sid'],
+            'api_key' => filled($override['api_key'] ?? null) ? $override['api_key'] : $base['api_key'],
+            'api_token' => filled($override['api_token'] ?? null) ? $override['api_token'] : $base['api_token'],
+            'numbers' => $base['numbers'],
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function settings(): array
@@ -297,9 +315,12 @@ final class ExotelProvider implements TelephonyProvider
         return Str::length($digits) > 10 ? Str::substr($digits, -10) : $digits;
     }
 
-    private function endpoint(string $path): string
+    /**
+     * @param  array<string, mixed>|null  $settingsOverride
+     */
+    private function endpoint(string $path, ?array $settingsOverride = null): string
     {
-        $settings = $this->settings();
+        $settings = $settingsOverride ?? $this->settings();
 
         return 'https://'.$settings['subdomain'].'/v1/Accounts/'.$settings['account_sid'].'/'.ltrim($path, '/');
     }

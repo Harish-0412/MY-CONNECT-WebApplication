@@ -228,6 +228,10 @@ final class CallLifecycleService
             $outcome = (string) ($updates['terminal_outcome'] ?? 'completed');
             $this->finalizeTerminalSession($session, $outcome, $now);
         }
+
+        DB::afterCommit(function () use ($session): void {
+            app(AvailabilityService::class)->invalidateRoutingSnapshot($session->organization_id);
+        });
     }
 
     /**

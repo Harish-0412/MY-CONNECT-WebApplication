@@ -73,6 +73,17 @@
 .signOut:hover:enabled { background: var(--well); }
 .inboxTrigger { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 37px; padding: 0 12px; color: var(--ink); border: 1px solid var(--line); border-radius: 999px; background: var(--chrome); text-decoration: none; font-size: .8rem; font-weight: 760; white-space: nowrap; }
 .inboxTrigger:hover, .inboxTrigger[aria-current="page"] { background: var(--well); }
+.presencePill { display: inline-flex; align-items: center; gap: 7px; min-height: 37px; padding: 0 10px 0 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--chrome); color: var(--ink); font-size: .79rem; font-weight: 750; white-space: nowrap; }
+.presenceDot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #9aa39b; }
+.presenceDot[data-status="available"] { background: #1e8e5a; box-shadow: 0 0 0 3px #1e8e5a28; }
+.presenceDot[data-status="on_call"] { background: #d97706; box-shadow: 0 0 0 3px #d9770630; }
+.presenceDot[data-status="wrap_up"] { background: #2563eb; box-shadow: 0 0 0 3px #2563eb26; }
+.presenceDot[data-status="break"] { background: #7c3aed; box-shadow: 0 0 0 3px #7c3aed26; }
+.presenceDot[data-status="offline"] { background: #8a948c; }
+.presenceSelect { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 760; padding: 4px 2px 4px 0; cursor: pointer; min-height: 0; }
+.presenceSelect:focus { outline: none; }
+.presenceSelect option { background: var(--surface); color: var(--ink); }
+.presenceLocked { padding-right: 4px; color: var(--ink); font-weight: 780; }
 .unreadBadge { display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; background: #1e6f4f; color: #fff; font-size: .71rem; font-weight: 800; line-height: 1; }
 .liveToast { position: fixed; right: 20px; bottom: 20px; z-index: 30; width: min(calc(100vw - 28px), 24rem); padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); box-shadow: 0 18px 36px -14px #101f1955; display: grid; gap: 8px; }
 .liveToast strong { font-size: .9rem; }
@@ -240,6 +251,7 @@
   .dashboard { padding-inline: 14px; }
   .navigation { display: none; }
   .accountIdentity div { display: none; }
+  .presencePill { padding: 0 8px; font-size: .75rem; }
   .main { margin-top: 21px; }
   .heading { margin-bottom: 15px; align-items: flex-start; flex-wrap: wrap; }
   .scope { padding: 5px 9px; font-size: .77rem; }

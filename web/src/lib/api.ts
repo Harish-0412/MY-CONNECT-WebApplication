@@ -222,6 +222,130 @@ export type WorkflowPolicy = {
 };
 export type WorkflowTask = Omit<TelephonyTask, "kind"> & { kind: WorkflowPolicy["kind"] };
 
+export type EmployeeAvailabilityStatus = "available" | "on_call" | "wrap_up" | "break" | "offline";
+
+export type TelephonySettings = {
+  organization_id: string;
+  provider: "fake" | "exotel";
+  incoming_number: string | null;
+  outgoing_number: string | null;
+  exotel_subdomain: string | null;
+  exotel_account_sid: string | null;
+  exotel_credentials_configured: boolean;
+  exotel_credentials_source: "database" | "environment" | "none";
+  webhook_secret_configured: boolean;
+  allow_manual_dial: boolean;
+  limits: {
+    account_max_concurrency: number;
+    reserved_inbound_headroom: number;
+    branch_max_concurrency: number;
+    employee_per_minute: number;
+    employee_daily_calls: number;
+    customer_daily_calls: number;
+    organization_daily_calls: number;
+  };
+  contact_windows: {
+    enforce: boolean;
+    start_hour: number;
+    end_hour: number;
+  };
+  revision: number;
+  updated_at: string | null;
+};
+
+export type TelephonySettingsUpdate = {
+  provider: "fake" | "exotel";
+  incoming_number: string;
+  outgoing_number: string;
+  exotel_subdomain?: string;
+  exotel_account_sid?: string | null;
+  exotel_api_key?: string | null;
+  exotel_api_token?: string | null;
+  webhook_secret?: string | null;
+  allow_manual_dial: boolean;
+  account_max_concurrency: number;
+  reserved_inbound_headroom: number;
+  branch_max_concurrency: number;
+  employee_per_minute: number;
+  employee_daily_calls: number;
+  customer_daily_calls: number;
+  organization_daily_calls: number;
+  enforce_contact_windows: boolean;
+  contact_window_start: number;
+  contact_window_end: number;
+  revision?: number;
+  reason: string;
+};
+
+export type AvailabilityMember = {
+  employee_id: string;
+  name: string;
+  role: string;
+  branch_id: string | null;
+  branch_name: string | null;
+  team_id: string | null;
+  team_name: string | null;
+  extension: string | null;
+  status: EmployeeAvailabilityStatus;
+  stored_status: EmployeeAvailabilityStatus;
+  on_call: boolean;
+  stale: boolean;
+  heartbeat_at: string | null;
+  pending_dispositions: number;
+  endpoint_configured: boolean;
+  routable: boolean;
+};
+
+export type TrafficBranchSummary = {
+  branch_id: string;
+  branch_name: string;
+  active_outbound: number;
+  active_inbound: number;
+  active_calls: number;
+  branch_max_concurrency: number;
+  available_agents: number;
+  on_call_agents: number;
+  wrap_up_agents: number;
+  break_agents: number;
+  offline_agents: number;
+};
+
+export type AvailabilityOverview = {
+  my_availability: AvailabilityMember;
+  traffic: {
+    provider: "fake" | "exotel";
+    incoming_number: string | null;
+    outgoing_number: string | null;
+    account_max_concurrency: number;
+    reserved_inbound_headroom: number;
+    outbound_ceiling: number;
+    outbound_capacity: number;
+    active_calls: number;
+    active_inbound: number;
+    active_outbound: number;
+    inbound_headroom_free: number;
+    outbound_slots_free: number;
+    branch_max_concurrency: number;
+    branches: TrafficBranchSummary[];
+  };
+  roster: AvailabilityMember[];
+  snapshot: {
+    generated_at: string;
+    ttl_seconds: number;
+    branch_count: number;
+    employee_count: number;
+  };
+};
+
+export type AdmissionContextView = AdmissionContext & {
+  provider?: "fake" | "exotel";
+  incoming_number?: string;
+  outgoing_number?: string;
+  allow_manual_dial?: boolean;
+  limits?: TelephonySettings["limits"];
+  contact_windows?: TelephonySettings["contact_windows"];
+};
+
 type OpenSession = operations["openDemoSession"]["requestBody"]["content"]["application/json"];
 type Capabilities = operations["capabilities"]["responses"][200]["content"]["application/json"];
 type CurrentEmployee = operations["currentEmployee"]["responses"][200]["content"]["application/json"];
@@ -496,7 +620,23 @@ export const api = {
     );
   },
   async telephonyAdmissionContext() {
-    return (await request<{ data: AdmissionContext }>("/api/v1/telephony/admission-context")).data;
+    return (await request<{ data: AdmissionContextView }>("/api/v1/telephony/admission-context")).data;
+  },
+  async telephonySettings() {
+    return (await request<{ data: TelephonySettings }>("/api/v1/telephony/settings")).data;
+  },
+  async updateTelephonySettings(payload: TelephonySettingsUpdate) {
+    return (await mutate<{ data: TelephonySettings }>("/api/v1/telephony/settings", payload, "PUT")).data;
+  },
+  async telephonyAvailability(filters: { branch_id?: string; status?: string } = {}) {
+    const query = new URLSearchParams();
+    if (filters.branch_id) query.set("branch_id", filters.branch_id);
+    if (filters.status) query.set("status", filters.status);
+    const suffix = query.toString();
+    return (await request<{ data: AvailabilityOverview }>("/api/v1/telephony/availability" + (suffix ? "?" + suffix : ""))).data;
+  },
+  async updateTelephonyAvailability(payload: { status?: "available" | "wrap_up" | "break" | "offline"; heartbeat_only?: boolean }) {
+    return (await mutate<{ data: AvailabilityMember }>("/api/v1/telephony/availability", payload, "PUT")).data;
   },
   async updateTelephonyEndpoint(payload: Body<"updateTelephonyEndpoint">) {
     return (await mutate<{ data: AdmissionContext }>("/api/v1/telephony/endpoint", payload, "PUT")).data;

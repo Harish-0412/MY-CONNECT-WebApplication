@@ -4,6 +4,7 @@ namespace App\Identity;
 
 use App\Crm\AssignmentEngine;
 use App\Models\User;
+use App\Telephony\AvailabilityService;
 use App\Telephony\DispositionService;
 use App\Workflow\FcmService;
 use Illuminate\Support\Facades\Crypt;
@@ -30,6 +31,8 @@ final class EmployeeLifecycle
             $created = $this->createPending($manager->organization_id, $input['name'], $input['email'], $scope);
             $target = (object) (['id' => $created['id'], 'organization_id' => $manager->organization_id] + $scope);
             $this->audit->record($manager, $target, 'employee.invited', 'Employee onboarding');
+            $organizationId = $manager->organization_id;
+            DB::afterCommit(fn () => app(AvailabilityService::class)->invalidateRoutingSnapshot($organizationId));
 
             return $created;
         }, 3);
@@ -79,6 +82,8 @@ final class EmployeeLifecycle
             DB::table('employees')->where('id', $id)->update($scope + $profile + [
                 'extension' => $extension, 'revision' => $employee->revision + 1,
             ]);
+            $organizationId = $employee->organization_id;
+            DB::afterCommit(fn () => app(AvailabilityService::class)->invalidateRoutingSnapshot($organizationId));
         }, 3);
     }
 
@@ -132,6 +137,8 @@ final class EmployeeLifecycle
         app(FcmService::class)->revokeForEmployee($id);
         $this->audit->record($manager, $employee,
             $employee->role === 'super_admin' ? 'super_admin.deactivated' : 'employee.deactivated', $reason);
+        $organizationId = $employee->organization_id;
+        DB::afterCommit(fn () => app(AvailabilityService::class)->invalidateRoutingSnapshot($organizationId));
     }
 
     public function resend(User $actor, string $id): string

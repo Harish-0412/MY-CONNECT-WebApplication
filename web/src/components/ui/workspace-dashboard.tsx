@@ -5,7 +5,7 @@ import { ArrowUpRight, Activity, BookOpen, Building2, Contact, FileUp, LayoutGri
 import { LayoutGroup, MotionConfig, motion } from "motion/react";
 import Link from "../app-link";
 import { useRef, useState, type ReactNode } from "react";
-import type { EmployeeSession } from "../../lib/api";
+import type { AvailabilityMember, EmployeeSession } from "../../lib/api";
 import { roleLabels, workspaceTitles } from "../../lib/workspace-labels";
 import ProjectLogo from "../project-logo";
 import styles from "./workspace-dashboard.module.css";
@@ -63,11 +63,25 @@ export function workspaceSection(hash: string, permissions: EmployeeSession["per
   return permittedNavigation(permissions).find(({ id }) => id === section)?.id ?? "workspace";
 }
 
-export default function WorkspaceDashboard({ session, active, pending, unreadCount = 0, signOut, preview, children }: {
+export default function WorkspaceDashboard({
+  session,
+  active,
+  pending,
+  unreadCount = 0,
+  availability,
+  availabilityPending = false,
+  onAvailabilityChange,
+  signOut,
+  preview,
+  children,
+}: {
   session: EmployeeSession;
   active: WorkspaceSection;
   pending: boolean;
   unreadCount?: number;
+  availability?: AvailabilityMember | null;
+  availabilityPending?: boolean;
+  onAvailabilityChange?: (status: "available" | "wrap_up" | "break" | "offline") => void;
   signOut: () => void;
   preview?: ReactNode;
   children: ReactNode;
@@ -120,6 +134,34 @@ export default function WorkspaceDashboard({ session, active, pending, unreadCou
             </nav>
           </LayoutGroup>
           <div className={styles.account}>
+            {availability && onAvailabilityChange && (
+              <div
+                className={styles.presencePill}
+                title={availability.on_call
+                  ? "Automatic status while an active call is in progress"
+                  : "Your live calling availability"}
+              >
+                <span className={styles.presenceDot} data-status={availability.status} aria-hidden="true" />
+                {availability.on_call ? (
+                  <span className={styles.presenceLocked}>On call</span>
+                ) : (
+                  <select
+                    aria-label="Calling availability"
+                    className={styles.presenceSelect}
+                    value={availability.status === "on_call" ? "available" : availability.status}
+                    disabled={availabilityPending}
+                    onChange={(event) =>
+                      onAvailabilityChange(event.target.value as "available" | "wrap_up" | "break" | "offline")
+                    }
+                  >
+                    <option value="available">Available</option>
+                    <option value="wrap_up">Wrap-up</option>
+                    <option value="break">Break</option>
+                    <option value="offline">Offline</option>
+                  </select>
+                )}
+              </div>
+            )}
             {session.permissions.includes("notification.read") && (
               <Link href="/#communications/inbox" className={styles.inboxTrigger} aria-current={active === "communications" ? "page" : undefined} title="Open Inbox & Messages">
                 <Bell size={15} aria-hidden="true" />

@@ -200,6 +200,10 @@ final class DispositionService
                 $this->audit->record($actor, $target, 'disposition.supervisor_resolved', (string) $input['reason']);
             }
 
+            DB::afterCommit(function () use ($session): void {
+                app(AvailabilityService::class)->invalidateRoutingSnapshot($session->organization_id);
+            });
+
             return ['replayed' => false, 'call_id' => $session->id];
         }, 3);
     }

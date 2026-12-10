@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AvailabilityController;
 use App\Http\Controllers\CrmAssignmentController;
 use App\Http\Controllers\CrmCatalogController;
 use App\Http\Controllers\CrmController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\ReadinessController;
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\TelephonyController;
+use App\Http\Controllers\TelephonySettingsController;
 use App\Http\Controllers\TelephonyWebhookController;
 use App\Http\Controllers\WorkflowController;
 use App\Http\Controllers\WorkforceStreamController;
@@ -128,6 +130,10 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/approvals', 'approve');
         });
         Route::prefix('telephony')->middleware(RequireIdentitySession::class.':workforce')->controller(TelephonyController::class)->group(function (): void {
+            Route::get('/settings', [TelephonySettingsController::class, 'show']);
+            Route::put('/settings', [TelephonySettingsController::class, 'update'])->middleware('throttle:15,1,telephony-settings');
+            Route::get('/availability', [AvailabilityController::class, 'index']);
+            Route::put('/availability', [AvailabilityController::class, 'update'])->middleware('throttle:120,1,telephony-availability');
             Route::get('/admission-context', 'admissionContext');
             Route::put('/endpoint', 'updateEndpoint')->middleware('throttle:15,1');
             Route::get('/calls', 'index');

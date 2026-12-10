@@ -24,6 +24,8 @@ final class CallService
         private CallLifecycleService $lifecycle,
         private CallAdmissionPolicy $admission,
         private PrivilegedAudit $audit,
+        private TelephonySettingsService $settings,
+        private AvailabilityService $availability,
     ) {}
 
     public function list(stdClass $actor, array $input): array
@@ -112,7 +114,8 @@ final class CallService
     public function initiate(stdClass $actor, array $input): array
     {
         $this->access->authorize($actor, 'telephony.call');
-        $provider = $this->telephony->active();
+        $orgSettings = $this->settings->resolvedForOrganization($actor->organization_id);
+        $provider = $this->telephony->driver($orgSettings['provider']);
 
         $existing = DB::table('call_sessions')
             ->where('organization_id', $actor->organization_id)
@@ -123,7 +126,7 @@ final class CallService
             return ['replayed' => true, 'call' => $this->show($actor, $existing->id)];
         }
 
-        $reservation = DB::transaction(function () use ($actor, $input, $provider): array {
+        $reservation = DB::transaction(function () use ($actor, $input, $provider, $orgSettings): array {
             $employee = DB::table('employees')->where('id', $actor->id)->lockForUpdate()->first();
             abort_unless($employee && $employee->active, 403);
 
@@ -134,7 +137,7 @@ final class CallService
             }
 
             $fromEndpoint = Crypt::decryptString($employee->endpoint);
-            if ($this->admission->isPublicNumber($fromEndpoint)) {
+            if ($this->admission->isPublicNumber($fromEndpoint, $actor->organization_id)) {
                 throw ValidationException::withMessages([
                     'endpoint' => 'Your calling endpoint matches the company ExoPhone caller ID. Update My call endpoint to your personal mobile number.',
                 ]);
@@ -151,7 +154,7 @@ final class CallService
             $teamId = $actor->team_id;
             $destination = null;
 
-            $this->admission->assertContactWindow($timezone, $now, $purpose);
+            $this->admission->assertContactWindow($timezone, $now, $purpose, $orgSettings);
 
             if ($leadId !== null) {
                 $lead = $this->access->leads($actor)
@@ -180,7 +183,7 @@ final class CallService
                 $destination = Crypt::decryptString($lead->encrypted_phone);
             } else {
                 $this->access->authorize($actor, 'telephony.manual_dial');
-                if (! config('telephony.allow_manual_dial', true)) {
+                if (! $orgSettings['allow_manual_dial']) {
                     abort(403, 'Manual dialling is disabled for this workspace.');
                 }
                 $rawPhone = (string) ($input['destination'] ?? '');
@@ -189,7 +192,7 @@ final class CallService
                 $phoneIndexId = $this->phones->lookup($actor->organization_id, $destination);
             }
 
-            if ($this->admission->isPublicNumber($destination)) {
+            if ($this->admission->isPublicNumber($destination, $actor->organization_id)) {
                 throw ValidationException::withMessages([
                     'destination' => 'Enter the recipient mobile number — not the company ExoPhone caller ID.',
                 ]);
@@ -201,7 +204,7 @@ final class CallService
             }
             $this->admission->assertDestinationAllowed($destination);
             $this->admission->assertContactPolicy($actor->organization_id, $destination, $contactId, $purpose, $now);
-            $this->admission->assertCapacityAndLimits($actor, $leadId, $phoneIndexId, $branchId, $localDay, $now);
+            $this->admission->assertCapacityAndLimits($actor, $leadId, $phoneIndexId, $branchId, $localDay, $now, $orgSettings);
 
             if ($leadId === null && $branchId !== null) {
                 [$leadId, $contactId, $phoneIndexId] = $this->resolveManualLead(
@@ -215,7 +218,7 @@ final class CallService
                 );
             }
 
-            $callerId = $provider->defaultCallerId();
+            $callerId = $orgSettings['outgoing_number'] ?? $provider->defaultCallerId();
             if ($callerId === null) {
                 throw ValidationException::withMessages([
                     'provider' => 'Configure at least one approved public caller identity for the active telephony provider.',
@@ -317,7 +320,10 @@ final class CallService
             'request_id' => $input['request_id'],
             'record' => false,
             'custom_field' => $input['request_id'],
+            'exotel_settings' => $orgSettings['exotel'] ?? null,
         ]);
+
+        $this->availability->invalidateRoutingSnapshot($actor->organization_id);
 
         DB::transaction(function () use ($reservation, $dispatch): void {
             $now = CarbonImmutable::now('UTC');
@@ -377,9 +383,9 @@ final class CallService
     public function simulateEvent(stdClass $actor, string $callId, array $input): array
     {
         $this->access->authorize($actor, 'telephony.read');
-        abort_unless($this->telephony->simulationAllowed(), 403, 'Simulated events are unavailable with the active provider.');
 
         $session = $this->scopedSessions($actor)->where('call_sessions.id', $callId)->firstOrFail(['call_sessions.*']);
+        abort_unless($session->provider === 'fake' || $this->telephony->simulationAllowed(), 403, 'Simulated events are unavailable with the active provider.');
         $provider = $this->telephony->driver($session->provider);
 
         $syntheticRequest = Request::create('/api/v1/telephony/webhooks/'.$session->provider, 'POST', [
@@ -403,9 +409,11 @@ final class CallService
     public function admissionContext(stdClass $actor): array
     {
         $this->access->authorize($actor, 'telephony.read');
+        $orgSettings = $this->settings->resolvedForOrganization($actor->organization_id);
+        $callerId = $orgSettings['outgoing_number'] ?? $this->telephony->driver($orgSettings['provider'])->defaultCallerId();
 
         return $this->admission->context($actor, $this->access->permissions($actor)) + [
-            'public_caller_id' => $this->telephony->active()->defaultCallerId(),
+            'public_caller_id' => $callerId,
         ];
     }
 
@@ -418,7 +426,7 @@ final class CallService
 
         $country = strtoupper((string) ($input['country'] ?? config('telephony.default_country', 'IN')));
         $normalized = $this->phones->normalize($input['endpoint'], $country);
-        if ($this->admission->isPublicNumber($normalized)) {
+        if ($this->admission->isPublicNumber($normalized, $actor->organization_id)) {
             throw ValidationException::withMessages([
                 'endpoint' => 'Enter your personal mobile or SIP number, not the company ExoPhone caller ID.',
             ]);
@@ -439,7 +447,9 @@ final class CallService
             return DB::table('employees')->where('id', $employee->id)->first();
         }, 3);
 
-        return $this->admission->context($freshActor, $this->access->permissions($freshActor));
+        $this->availability->invalidateRoutingSnapshot($actor->organization_id);
+
+        return $this->admissionContext($freshActor);
     }
 
     public function abort(stdClass $actor, string $id): array
@@ -509,6 +519,8 @@ final class CallService
                 'updated_at' => $nowFormatted,
             ]);
         }, 3);
+
+        $this->availability->invalidateRoutingSnapshot($actor->organization_id);
 
         return $this->show($actor, $id);
     }

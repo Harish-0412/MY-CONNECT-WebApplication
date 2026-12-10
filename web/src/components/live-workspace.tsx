@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { api, ApiError, pagesPreview, type DirectoryPage, type EmployeeSession, type LoginState } from "../lib/api";
+import { api, ApiError, pagesPreview, type AvailabilityMember, type DirectoryPage, type EmployeeSession, type LoginState } from "../lib/api";
 import { signOut as signOutFirebase } from "firebase/auth";
 import { firebaseAuth, listenForegroundFcm, requestFcmToken } from "../lib/firebase";
 import { Enrollment, IdentityPanel, message, SignIn } from "./identity-forms";
@@ -45,6 +45,9 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
   const [resumeFirebase, setResumeFirebase] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
   const [inboxSignal, setInboxSignal] = useState(0);
+  const [availability, setAvailability] = useState<AvailabilityMember | null>(null);
+  const [availabilityPending, setAvailabilityPending] = useState(false);
+  const [availabilitySignal, setAvailabilitySignal] = useState(0);
   const [liveToast, setLiveToast] = useState<{ title: string; body: string; actionUrl: string } | null>(null);
   const sessionVersion = useRef(0);
   const firebaseUser = useRef<string | null>(null);
@@ -174,6 +177,40 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
       setUnreadCount(result.unread_count);
     }).catch(() => { /* Keep previous unread count. */ });
   }, []);
+
+  const refreshAvailability = useCallback(() => {
+    if (pagesPreview || mode !== "authenticated" || !session?.permissions.includes("telephony.read")) return;
+    void api.telephonyAvailability()
+      .then((overview) => setAvailability(overview.my_availability))
+      .catch(() => { /* Keep previous availability. */ });
+  }, [mode, session]);
+
+  const changeAvailability = useCallback(async (nextStatus: "available" | "wrap_up" | "break" | "offline") => {
+    if (pagesPreview || !session?.permissions.includes("telephony.read")) return;
+    setAvailabilityPending(true);
+    try {
+      const updated = await api.updateTelephonyAvailability({ status: nextStatus });
+      setAvailability(updated);
+      setAvailabilitySignal((value) => value + 1);
+    } catch (cause) {
+      if (cause instanceof ApiError && [401, 403].includes(cause.status)) signedOut();
+      else setError(message(cause));
+    } finally {
+      setAvailabilityPending(false);
+    }
+  }, [session, signedOut]);
+
+  useEffect(() => {
+    if (pagesPreview || mode !== "authenticated" || !session?.permissions.includes("telephony.read")) return;
+    refreshAvailability();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      void api.updateTelephonyAvailability({ heartbeat_only: true })
+        .then((updated) => setAvailability(updated))
+        .catch(() => { /* Retry on next heartbeat interval. */ });
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [mode, session, refreshAvailability]);
 
   useEffect(() => {
     if (pagesPreview || mode !== "authenticated" || !session?.permissions.includes("notification.read")) return;
@@ -326,7 +363,10 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
     session.permissions.includes("directory.read");
 
   return (
-    <WorkspaceDashboard session={session} active={active} pending={pending} unreadCount={unreadCount} signOut={() => void signOut()}
+    <WorkspaceDashboard session={session} active={active} pending={pending} unreadCount={unreadCount}
+      availability={availability} availabilityPending={availabilityPending}
+      onAvailabilityChange={(nextStatus) => void changeAvailability(nextStatus)}
+      signOut={() => void signOut()}
       preview={pagesPreview && <><p><strong>Public demo</strong> · Sample data. Changes reset when you reload.</p>
         <PreviewRole current={session.employee_id} pending={pending} onSelect={previewAs} /></>}>
       {error && <p role="alert" className="error">{error}</p>}
@@ -371,6 +411,8 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
       {callingActive && <div className="calling-page">
         {session.permissions.includes("telephony.read") && (
           <TelephonyWorkspace key={callingLeadId} session={session} initialLeadId={callingLeadId}
+            availabilitySignal={availabilitySignal}
+            onAvailabilityUpdated={(updated) => setAvailability(updated)}
             onSessionExpired={signedOut} />
         )}
         {session.permissions.includes("crm.read") && (

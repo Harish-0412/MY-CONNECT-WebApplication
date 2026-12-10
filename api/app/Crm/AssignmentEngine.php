@@ -3,6 +3,7 @@
 namespace App\Crm;
 
 use App\Identity\WorkforceAccess;
+use App\Telephony\AvailabilityService;
 use App\Workflow\TaskWorkflow;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -85,6 +86,8 @@ final class AssignmentEngine
                 $this->move($actor, $lead, $owner, $input['request_id'], $rule, $input['note'] ?? null);
             }
 
+            DB::afterCommit(fn () => app(AvailabilityService::class)->invalidateRoutingSnapshot($actor->organization_id));
+
             return ['replayed' => false, 'assigned' => $leads->count(), 'leads' => $leads->pluck('id')->all()];
         }, 3);
     }
@@ -135,6 +138,8 @@ final class AssignmentEngine
             }
             DB::table('crm_assignment_cursors')->where('scope', $scope)
                 ->update(['last_employee_id' => $eligible[($start + $leads->count() - 1) % $eligible->count()]->id]);
+            $organizationId = $actor->organization_id;
+            DB::afterCommit(fn () => app(AvailabilityService::class)->invalidateRoutingSnapshot($organizationId));
 
             return ['replayed' => false, 'assigned' => $leads->count(),
                 'distribution' => collect($distribution)->map(fn ($count, $id) => ['employee_id' => $id, 'count' => $count])->values()->all()];

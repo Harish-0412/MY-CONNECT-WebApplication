@@ -4,6 +4,7 @@ import { Activity, CheckCircle2, Clock, PhoneCall, PhoneForwarded, RefreshCw, Sh
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   api,
+  type AvailabilityMember,
   type CallDispositionItem,
   type CallSession,
   type CallSessionDetail,
@@ -11,6 +12,7 @@ import {
   type EmployeeSession,
 } from "../lib/api";
 import { Feedback, PageControls, usePanel } from "./management-panel";
+import { CentralTelephonySettingsPanel, TelephonyTrafficAndRoster } from "./telephony-operations";
 import styles from "./telephony.module.css";
 
 const stateLabels: Record<CallSession["state"], string> = {
@@ -42,10 +44,14 @@ const oneTapOutcomes = new Set(["no_answer", "busy", "failed", "cancelled", "mis
 export default function TelephonyWorkspace({
   session,
   initialLeadId = "",
+  availabilitySignal = 0,
+  onAvailabilityUpdated,
   onSessionExpired,
 }: {
   session: EmployeeSession;
   initialLeadId?: string;
+  availabilitySignal?: number;
+  onAvailabilityUpdated?: (member: AvailabilityMember) => void;
   onSessionExpired: () => void;
 }) {
   const [page, setPage] = useState(1);
@@ -75,8 +81,11 @@ export default function TelephonyWorkspace({
   const [supervisorOutcome, setSupervisorOutcome] = useState("");
   const [supervisorNotes, setSupervisorNotes] = useState("");
   const [taskStatusFilter, setTaskStatusFilter] = useState("");
+  const [rosterBranchFilter, setRosterBranchFilter] = useState("");
+  const [rosterStatusFilter, setRosterStatusFilter] = useState("");
 
   const isAdmin = session.permissions.includes("governance.manage");
+  const isSupervisor = session.role !== "employee";
   const canCall = session.permissions.includes("telephony.call");
   const canResolveOthers = session.permissions.includes("telephony.dispositions.resolve");
   const canManageTasks = session.permissions.includes("telephony.tasks.manage");
@@ -105,6 +114,19 @@ export default function TelephonyWorkspace({
 
   const loadInbox = useCallback(async () => (isAdmin ? api.telephonyInbox(1) : null), [isAdmin]);
   const inboxPanel = usePanel(loadInbox, onSessionExpired);
+
+  const loadAvailability = useCallback(
+    () => api.telephonyAvailability({
+      branch_id: rosterBranchFilter || undefined,
+      status: rosterStatusFilter || undefined,
+    }),
+    [rosterBranchFilter, rosterStatusFilter],
+  );
+  const availabilityPanel = usePanel(loadAvailability, onSessionExpired);
+
+  useEffect(() => {
+    if (availabilitySignal > 0) availabilityPanel.refresh();
+  }, [availabilitySignal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let active = true;
@@ -144,6 +166,7 @@ export default function TelephonyWorkspace({
     contextPanel.refresh();
     listPanel.refresh();
     dispositionsPanel.refresh();
+    availabilityPanel.refresh();
   }, [activeId, activeState]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function refreshAll() {
@@ -153,6 +176,18 @@ export default function TelephonyWorkspace({
     dispositionsPanel.refresh();
     tasksPanel.refresh();
     inboxPanel.refresh();
+    availabilityPanel.refresh();
+  }
+
+  function changeMyStatus(status: "available" | "wrap_up" | "break" | "offline") {
+    void availabilityPanel.run(async () => {
+      const updated = await api.updateTelephonyAvailability({ status });
+      onAvailabilityUpdated?.(updated);
+      return api.telephonyAvailability({
+        branch_id: rosterBranchFilter || undefined,
+        status: rosterStatusFilter || undefined,
+      });
+    }, `Presence set to ${status.replace("_", " ")}.`, () => {});
   }
 
   function saveEndpoint(event: FormEvent<HTMLFormElement>) {
@@ -344,7 +379,7 @@ export default function TelephonyWorkspace({
         <div className={styles.topActions}>
           <span className={styles.providerBadge}>
             <span className={styles.providerDot} aria-hidden="true" />
-            {providerName.toUpperCase()}
+            {(admission?.provider ?? providerName).toUpperCase()}
             {admission ? ` · ${admission.timezone}` : ""}
           </span>
           <button type="button" className={styles.secondaryBtn} onClick={refreshAll}>
@@ -1098,6 +1133,27 @@ export default function TelephonyWorkspace({
         </div>
         {listPanel.data && <PageControls meta={listPanel.data.meta} change={setPage} label="Call pages" />}
       </section>
+
+      {isAdmin && (
+        <CentralTelephonySettingsPanel
+          onSessionExpired={onSessionExpired}
+          onSaved={refreshAll}
+        />
+      )}
+
+      <TelephonyTrafficAndRoster
+        overview={availabilityPanel.data}
+        busy={availabilityPanel.busy}
+        error={availabilityPanel.error}
+        notice={availabilityPanel.notice}
+        isSupervisor={isSupervisor}
+        branchFilter={rosterBranchFilter}
+        statusFilter={rosterStatusFilter}
+        onBranchFilterChange={setRosterBranchFilter}
+        onStatusFilterChange={setRosterStatusFilter}
+        onStatusChange={changeMyStatus}
+        onRefresh={() => availabilityPanel.refresh()}
+      />
 
       {isAdmin && (
         <section className={styles.panel} aria-labelledby="inbox-title">

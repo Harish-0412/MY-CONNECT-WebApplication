@@ -12,7 +12,10 @@ use stdClass;
 
 final class CallAdmissionPolicy
 {
-    public function __construct(private PrivacyCases $privacy) {}
+    public function __construct(
+        private PrivacyCases $privacy,
+        private TelephonySettingsService $settings,
+    ) {}
 
     public function assertDestinationAllowed(string $normalizedDestination): void
     {
@@ -41,17 +44,18 @@ final class CallAdmissionPolicy
         }
     }
 
-    public function assertContactWindow(string $timezone, CarbonImmutable $now, string $purpose): void
+    public function assertContactWindow(string $timezone, CarbonImmutable $now, string $purpose, ?array $resolvedSettings = null): void
     {
-        if (! config('telephony.contact_windows.enforce', false)) {
+        $window = $resolvedSettings['contact_windows'] ?? config('telephony.contact_windows', []);
+        if (! ($window['enforce'] ?? false)) {
             return;
         }
 
         // Scheduled callbacks requested by the customer are still subject to explicit opt-out/suppression,
         // while outbound marketing/follow-up dials respect the configured business calling window.
         $localHour = (int) $now->setTimezone($timezone)->format('G');
-        $start = (int) config('telephony.contact_windows.start_hour', 9);
-        $end = (int) config('telephony.contact_windows.end_hour', 21);
+        $start = (int) ($window['start_hour'] ?? 9);
+        $end = (int) ($window['end_hour'] ?? 21);
 
         if ($localHour < $start || $localHour >= $end) {
             throw ValidationException::withMessages([
@@ -128,9 +132,12 @@ final class CallAdmissionPolicy
         ?string $branchId,
         string $localDay,
         CarbonImmutable $now,
+        ?array $resolvedSettings = null,
     ): void {
         // Serialize capacity and quota reservations per organization.
         DB::table('organizations')->where('id', $actor->organization_id)->lockForUpdate()->first();
+        $resolvedSettings ??= $this->settings->resolvedForOrganization($actor->organization_id);
+        $limits = $resolvedSettings['limits'];
 
         $activeSession = DB::table('call_sessions')
             ->where('organization_id', $actor->organization_id)
@@ -166,8 +173,8 @@ final class CallAdmissionPolicy
             abort(409, 'This destination currently has an active call or pending reconciliation.');
         }
 
-        $maxAccount = max(1, (int) config('telephony.limits.account_max_concurrency', 10));
-        $inboundHeadroom = max(0, (int) config('telephony.limits.reserved_inbound_headroom', 2));
+        $maxAccount = max(1, (int) ($limits['account_max_concurrency'] ?? 10));
+        $inboundHeadroom = max(0, (int) ($limits['reserved_inbound_headroom'] ?? 2));
         $activeOutbound = DB::table('call_admissions')
             ->where('organization_id', $actor->organization_id)
             ->whereIn('status', ['reserved', 'dispatched', 'uncertain'])
@@ -184,7 +191,7 @@ final class CallAdmissionPolicy
         }
 
         if ($branchId !== null) {
-            $branchMax = max(1, (int) config('telephony.limits.branch_max_concurrency', 5));
+            $branchMax = max(1, (int) ($limits['branch_max_concurrency'] ?? 5));
             $branchActive = DB::table('call_admissions')
                 ->where('organization_id', $actor->organization_id)
                 ->where('branch_id', $branchId)
@@ -195,7 +202,7 @@ final class CallAdmissionPolicy
             }
         }
 
-        $perMinute = max(1, (int) config('telephony.limits.employee_per_minute', 5));
+        $perMinute = max(1, (int) ($limits['employee_per_minute'] ?? 5));
         $recentCalls = DB::table('call_admissions')
             ->where('employee_id', $actor->id)
             ->where('status', '!=', 'rejected')
@@ -205,7 +212,7 @@ final class CallAdmissionPolicy
             abort(429, 'Dial rate limit reached. Wait briefly before placing another call.');
         }
 
-        $employeeDailyCap = max(1, (int) config('telephony.limits.employee_daily_calls', 150));
+        $employeeDailyCap = max(1, (int) ($limits['employee_daily_calls'] ?? 150));
         $employeeDaily = DB::table('call_admissions')
             ->where('employee_id', $actor->id)
             ->where('local_day', $localDay)
@@ -216,7 +223,7 @@ final class CallAdmissionPolicy
         }
 
         if ($phoneIndexId !== null) {
-            $customerDailyCap = max(1, (int) config('telephony.limits.customer_daily_calls', 3));
+            $customerDailyCap = max(1, (int) ($limits['customer_daily_calls'] ?? 3));
             $customerDaily = DB::table('call_admissions')
                 ->where('organization_id', $actor->organization_id)
                 ->where('phone_index_id', $phoneIndexId)
@@ -228,7 +235,7 @@ final class CallAdmissionPolicy
             }
         }
 
-        $orgDailyCap = max(1, (int) config('telephony.limits.organization_daily_calls', 5000));
+        $orgDailyCap = max(1, (int) ($limits['organization_daily_calls'] ?? 5000));
         $orgDaily = DB::table('call_admissions')
             ->where('organization_id', $actor->organization_id)
             ->where('local_day', $localDay)
@@ -243,6 +250,8 @@ final class CallAdmissionPolicy
     {
         $timezone = DB::table('organizations')->where('id', $actor->organization_id)->value('timezone') ?: 'UTC';
         $localDay = CarbonImmutable::now('UTC')->setTimezone($timezone)->format('Y-m-d');
+        $resolvedSettings = $this->settings->resolvedForOrganization($actor->organization_id);
+        $limits = $resolvedSettings['limits'];
 
         $employeeDailyUsed = DB::table('call_admissions')
             ->where('employee_id', $actor->id)
@@ -262,11 +271,16 @@ final class CallAdmissionPolicy
             ->where('status', 'pending')
             ->count();
 
-        $maxAccount = max(1, (int) config('telephony.limits.account_max_concurrency', 10));
-        $headroom = max(0, (int) config('telephony.limits.reserved_inbound_headroom', 2));
+        $maxAccount = max(1, (int) ($limits['account_max_concurrency'] ?? 10));
+        $headroom = max(0, (int) ($limits['reserved_inbound_headroom'] ?? 2));
         $activeOutbound = DB::table('call_admissions')
             ->where('organization_id', $actor->organization_id)
             ->whereIn('status', ['reserved', 'dispatched', 'uncertain'])
+            ->count();
+        $activeInbound = DB::table('call_sessions')
+            ->where('organization_id', $actor->organization_id)
+            ->where('direction', 'inbound')
+            ->where('state', '!=', 'terminal')
             ->count();
 
         $endpointRaw = $actor->endpoint !== null ? Crypt::decryptString($actor->endpoint) : null;
@@ -275,33 +289,44 @@ final class CallAdmissionPolicy
             ? null
             : (Str::length($digits) >= 4 ? '••••'.Str::substr($digits, -4) : '••••');
 
-        $endpointIsCallerId = $endpointRaw !== null && $this->isPublicNumber($endpointRaw);
+        $endpointIsCallerId = $endpointRaw !== null && $this->isPublicNumber($endpointRaw, $actor->organization_id);
 
         return [
             'timezone' => $timezone,
+            'provider' => $resolvedSettings['provider'],
+            'incoming_number' => $resolvedSettings['incoming_number'],
+            'outgoing_number' => $resolvedSettings['outgoing_number'],
             'endpoint_configured' => $actor->endpoint !== null,
             'endpoint_masked' => $endpointMasked,
             'endpoint_is_caller_id' => $endpointIsCallerId,
-            'manual_dial_allowed' => config('telephony.allow_manual_dial', true)
+            'manual_dial_allowed' => (bool) $resolvedSettings['allow_manual_dial']
                 && in_array('telephony.manual_dial', $permissions, true),
             'active_call_id' => $activeCallId,
             'pending_dispositions' => $pendingDispositions,
             'employee_daily_used' => $employeeDailyUsed,
-            'employee_daily_limit' => (int) config('telephony.limits.employee_daily_calls', 150),
+            'employee_daily_limit' => (int) ($limits['employee_daily_calls'] ?? 150),
             'account_active_outbound' => $activeOutbound,
-            'account_outbound_capacity' => max(0, $maxAccount - $headroom),
+            'account_active_inbound' => $activeInbound,
+            'account_max_concurrency' => $maxAccount,
+            'account_outbound_capacity' => max(0, $maxAccount - max($headroom, $activeInbound)),
             'reserved_inbound_headroom' => $headroom,
+            'branch_max_concurrency' => (int) ($limits['branch_max_concurrency'] ?? 5),
         ];
     }
 
-    public function isPublicNumber(string $number): bool
+    public function isPublicNumber(string $number, ?string $organizationId = null): bool
     {
         $digits = preg_replace('/\D+/', '', $number) ?? '';
         $lastTen = Str::length($digits) > 10 ? Str::substr($digits, -10) : $digits;
         if ($lastTen === '') {
             return false;
         }
-        foreach (config('telephony.exotel.numbers', []) as $pub) {
+
+        $publicNumbers = $organizationId !== null
+            ? $this->settings->resolvedForOrganization($organizationId)['public_numbers']
+            : config('telephony.exotel.numbers', []);
+
+        foreach ($publicNumbers as $pub) {
             $pubDigits = preg_replace('/\D+/', '', (string) $pub) ?? '';
             $pubLastTen = Str::length($pubDigits) > 10 ? Str::substr($pubDigits, -10) : $pubDigits;
             if ($pubLastTen !== '' && $pubLastTen === $lastTen) {

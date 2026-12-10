@@ -76,7 +76,8 @@ final class GovernanceController
 
         return response()->json(['data' => [
             'id' => $created['id'],
-            'invitation_token' => InvitationService::expose($created['invitation_token']),
+            'invitation_token' => InvitationService::expose($created['invitation_token'], $created['invitation_mailed']),
+            'invitation_mailed' => $created['invitation_mailed'],
         ]], 201);
     }
 
@@ -84,9 +85,12 @@ final class GovernanceController
     {
         $this->actor($request);
         $input = $request->validate(['reason' => $this->reasonRules()]);
-        $token = $governance->resend($request->user(), $employee, $input['reason']);
+        $issued = $governance->resend($request->user(), $employee, $input['reason']);
 
-        return response()->json(['data' => ['invitation_token' => InvitationService::expose($token)]], 202);
+        return response()->json(['data' => [
+            'invitation_token' => InvitationService::expose($issued['token'], $issued['mailed']),
+            'invitation_mailed' => $issued['mailed'],
+        ]], 202);
     }
 
     public function deactivate(Request $request, string $employee, EmployeeLifecycle $employees): Response

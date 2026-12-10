@@ -3,23 +3,18 @@
 namespace App\Notifications;
 
 use App\Mail\AccountLinkMail;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldBeEncrypted;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
-final class AccountLink extends Notification implements ShouldBeEncrypted, ShouldQueue
+// Sent during the request, not through a queue, so an invitation arrives even
+// when the deployment has no queue worker.
+final class AccountLink extends Notification
 {
-    use Queueable;
-
     public function __construct(
         private string $token,
         private bool $invitation,
         private ?array $assignment = null,
         private ?string $frontendUrl = null,
-    ) {
-        $this->afterCommit();
-    }
+    ) {}
 
     public function via(object $notifiable): array
     {

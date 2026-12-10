@@ -13,8 +13,10 @@ use stdClass;
 final class InvitationService
 {
     // The caller holds the employee lock while issuing or replacing an invitation.
-    // Returns the raw token so a local operator can open the activation link without a mail relay.
-    public function issue(stdClass $employee, User $user): string
+    // Returns the raw token and whether the mail left, so an operator can pass the
+    // activation link by hand when the mail relay is down.
+    /** @return array{token: string, mailed: bool} */
+    public function issue(stdClass $employee, User $user): array
     {
         abort_unless($employee->active && $user->email_verified_at === null, 409);
         $token = bin2hex(random_bytes(32));
@@ -29,15 +31,21 @@ final class InvitationService
             ? DB::table('branches')->where('id', $employee->branch_id)->value('name') : null;
         $team = $employee->team_id
             ? DB::table('teams')->where('id', $employee->team_id)->value('name') : null;
-        $user->notify(new AccountLink($token, invitation: true, assignment: [
-            'employee_id' => $employee->id,
-            'role' => $employee->role,
-            'organization' => $organization,
-            'branch' => $branch,
-            'team' => $team,
-        ], frontendUrl: $this->resolveFrontendUrl()));
+        $mailed = true;
+        try {
+            $user->notify(new AccountLink($token, invitation: true, assignment: [
+                'employee_id' => $employee->id,
+                'role' => $employee->role,
+                'organization' => $organization,
+                'branch' => $branch,
+                'team' => $team,
+            ], frontendUrl: $this->resolveFrontendUrl()));
+        } catch (\Throwable $error) {
+            $mailed = false;
+            report($error);
+        }
 
-        return $token;
+        return ['token' => $token, 'mailed' => $mailed];
     }
 
     private function resolveFrontendUrl(): ?string
@@ -78,9 +86,10 @@ final class InvitationService
     }
 
     // Set IDENTITY_EXPOSE_INVITATION_LINKS to return the link to the inviting administrator.
-    public static function expose(string $token): ?string
+    // A failed mail always returns the link, so the invite is never lost.
+    public static function expose(string $token, bool $mailed = true): ?string
     {
-        return config('identity.expose_invitation_links') ? $token : null;
+        return config('identity.expose_invitation_links') || ! $mailed ? $token : null;
     }
 
     public function accept(string $token, string $password): void

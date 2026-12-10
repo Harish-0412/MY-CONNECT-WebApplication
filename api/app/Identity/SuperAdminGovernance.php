@@ -28,17 +28,18 @@ final class SuperAdminGovernance
         }, 3);
     }
 
-    public function resend(User $actor, string $id, string $reason): string
+    /** @return array{token: string, mailed: bool} */
+    public function resend(User $actor, string $id, string $reason): array
     {
-        return DB::transaction(function () use ($actor, $id, $reason): string {
+        return DB::transaction(function () use ($actor, $id, $reason): array {
             $manager = $this->lockSuperAdmin($actor);
             $target = DB::table('employees')->where('organization_id', $manager->organization_id)
                 ->where('role', 'super_admin')->where('id', $id)->lockForUpdate()->first();
             abort_unless($target, 404);
-            $token = $this->invitations->issue($target, User::whereKey($target->user_id)->firstOrFail());
+            $issued = $this->invitations->issue($target, User::whereKey($target->user_id)->firstOrFail());
             $this->audit->record($manager, $target, 'super_admin.invitation_resent', $reason);
 
-            return $token;
+            return $issued;
         }, 3);
     }
 

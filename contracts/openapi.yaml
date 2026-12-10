@@ -383,7 +383,7 @@ paths:
                     email: { type: string, format: email }
       responses:
         '201':
-          description: Employee created and invitation queued
+          description: Employee created and invitation mail sent
           content:
             application/json:
               schema:
@@ -392,12 +392,15 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [id, invitation_token]
+                    required: [id, invitation_token, invitation_mailed]
                     properties:
                       id: { type: string }
                       invitation_token:
                         type: [string, 'null']
-                        description: Raw activation token, returned only when IDENTITY_EXPOSE_INVITATION_LINKS is on
+                        description: Raw activation token, returned when IDENTITY_EXPOSE_INVITATION_LINKS is on or the mail could not be sent
+                      invitation_mailed:
+                        type: boolean
+                        description: False when the mail relay failed, so the operator can pass the link by hand
         '422': { $ref: '#/components/responses/Error' }
   /api/v1/workforce/employees/{employee}:
     parameters: [{ $ref: '#/components/parameters/EmployeeId' }]
@@ -465,7 +468,7 @@ paths:
       parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
       responses:
         '202':
-          description: A replacement invitation was queued
+          description: A replacement invitation mail was sent
           content:
             application/json:
               schema:
@@ -474,9 +477,10 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [invitation_token]
+                    required: [invitation_token, invitation_mailed]
                     properties:
                       invitation_token: { type: [string, 'null'] }
+                      invitation_mailed: { type: boolean }
         '409': { $ref: '#/components/responses/Error' }
   /api/v1/workforce/events:
     get:
@@ -1431,10 +1435,11 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [id, invitation_token]
+                    required: [id, invitation_token, invitation_mailed]
                     properties:
                       id: { type: string }
                       invitation_token: { type: [string, 'null'] }
+                      invitation_mailed: { type: boolean }
         '403': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
   /api/v1/governance/administrators/{employee}/resend:
@@ -1449,7 +1454,7 @@ paths:
             schema: { $ref: '#/components/schemas/OperatorReason' }
       responses:
         '202':
-          description: Replacement invitation queued
+          description: Replacement invitation mail sent
           content:
             application/json:
               schema:
@@ -1458,9 +1463,10 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [invitation_token]
+                    required: [invitation_token, invitation_mailed]
                     properties:
                       invitation_token: { type: [string, 'null'] }
+                      invitation_mailed: { type: boolean }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /api/v1/governance/administrators/{employee}/deactivate:

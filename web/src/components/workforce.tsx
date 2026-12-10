@@ -119,7 +119,9 @@ const Workforce = forwardRef<WorkforceHandle, WorkforceProps>(function Workforce
         const created = await api.inviteEmployee({ ...changes, email });
         setInvitation(created.invitation_token ? { name: changes.name, token: created.invitation_token } : null);
         setLastInvite({ id: created.id, name: changes.name, email, role: changes.role });
-        setNotice("Invitation queued for delivery.");
+        setNotice(created.invitation_mailed
+          ? "Invitation email sent."
+          : "The invitation email could not be sent. Copy the activation link and send it to the person.");
         setEditing(null);
       } else if (editing) {
         await api.updateEmployee(editing.id, { ...changes, revision: editing.revision });
@@ -262,7 +264,9 @@ const Workforce = forwardRef<WorkforceHandle, WorkforceProps>(function Workforce
                     onClick={() => void run(async () => {
                       const sent = await api.resendInvitation(detail.id);
                       setInvitation(sent.invitation_token ? { name: detail.name, token: sent.invitation_token } : null);
-                      setNotice("Replacement invitation queued for delivery.");
+                      setNotice(sent.invitation_mailed
+                        ? "Replacement invitation email sent."
+                        : "The invitation email could not be sent. Copy the activation link and send it to the person.");
                     })}
                   >
                     Resend invitation

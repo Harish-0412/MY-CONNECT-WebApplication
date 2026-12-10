@@ -2980,7 +2980,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Employee created and invitation queued */
+            /** @description Employee created and invitation mail sent */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -2989,8 +2989,10 @@ export interface operations {
                     "application/json": {
                         data: {
                             id: string;
-                            /** @description Raw activation token, returned only when IDENTITY_EXPOSE_INVITATION_LINKS is on */
+                            /** @description Raw activation token, returned when IDENTITY_EXPOSE_INVITATION_LINKS is on or the mail could not be sent */
                             invitation_token: string | null;
+                            /** @description False when the mail relay failed, so the operator can pass the link by hand */
+                            invitation_mailed: boolean;
                         };
                     };
                 };
@@ -3103,7 +3105,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description A replacement invitation was queued */
+            /** @description A replacement invitation mail was sent */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -3112,6 +3114,7 @@ export interface operations {
                     "application/json": {
                         data: {
                             invitation_token: string | null;
+                            invitation_mailed: boolean;
                         };
                     };
                 };
@@ -4484,6 +4487,7 @@ export interface operations {
                         data: {
                             id: string;
                             invitation_token: string | null;
+                            invitation_mailed: boolean;
                         };
                     };
                 };
@@ -4510,7 +4514,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Replacement invitation queued */
+            /** @description Replacement invitation mail sent */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -4519,6 +4523,7 @@ export interface operations {
                     "application/json": {
                         data: {
                             invitation_token: string | null;
+                            invitation_mailed: boolean;
                         };
                     };
                 };

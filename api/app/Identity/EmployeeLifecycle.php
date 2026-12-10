@@ -141,15 +141,16 @@ final class EmployeeLifecycle
         DB::afterCommit(fn () => app(AvailabilityService::class)->invalidateRoutingSnapshot($organizationId));
     }
 
-    public function resend(User $actor, string $id): string
+    /** @return array{token: string, mailed: bool} */
+    public function resend(User $actor, string $id): array
     {
-        return DB::transaction(function () use ($actor, $id): string {
+        return DB::transaction(function () use ($actor, $id): array {
             $manager = $this->lockManager($actor);
             $employee = $this->managed($manager, $id, lock: true);
-            $token = $this->invitations->issue($employee, User::whereKey($employee->user_id)->firstOrFail());
+            $issued = $this->invitations->issue($employee, User::whereKey($employee->user_id)->firstOrFail());
             $this->audit->record($manager, $employee, 'employee.invitation_resent', 'Replacement onboarding invitation');
 
-            return $token;
+            return $issued;
         }, 3);
     }
 
@@ -193,9 +194,9 @@ final class EmployeeLifecycle
             DB::table('employees')->where('id', $id)->update(['extension' => $reserved]);
         }
         $this->recordMembership($id, $scope);
-        $token = $this->invitations->issue((object) $employee, $user);
+        $issued = $this->invitations->issue((object) $employee, $user);
 
-        return ['id' => $id, 'invitation_token' => $token];
+        return ['id' => $id, 'invitation_token' => $issued['token'], 'invitation_mailed' => $issued['mailed']];
     }
 
     private function lockManager(User $user): stdClass

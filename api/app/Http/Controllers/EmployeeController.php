@@ -93,7 +93,8 @@ final class EmployeeController
 
         return response()->json(['data' => [
             'id' => $created['id'],
-            'invitation_token' => InvitationService::expose($created['invitation_token']),
+            'invitation_token' => InvitationService::expose($created['invitation_token'], $created['invitation_mailed']),
+            'invitation_mailed' => $created['invitation_mailed'],
         ]], 201);
     }
 
@@ -119,9 +120,12 @@ final class EmployeeController
     public function resend(Request $request, string $employee): JsonResponse
     {
         $this->manager($request);
-        $token = $this->employees->resend($request->user(), $employee);
+        $issued = $this->employees->resend($request->user(), $employee);
 
-        return response()->json(['data' => ['invitation_token' => InvitationService::expose($token)]], 202);
+        return response()->json(['data' => [
+            'invitation_token' => InvitationService::expose($issued['token'], $issued['mailed']),
+            'invitation_mailed' => $issued['mailed'],
+        ]], 202);
     }
 
     private function manager(Request $request): stdClass

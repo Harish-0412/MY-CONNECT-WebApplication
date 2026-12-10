@@ -24,10 +24,10 @@ export function Administrators({ onSessionExpired }: Props) {
     const reason = String(form.get("reason")).trim();
     const close = () => setAction(null);
     if (action.type === "invite") {
-      const result = await panel.run(() => api.inviteAdministrator({ name: String(form.get("name")), email: String(form.get("email")), reason }), "Administrator invitation queued.", close);
+      const result = await panel.run(() => api.inviteAdministrator({ name: String(form.get("name")), email: String(form.get("email")), reason }), "Administrator invitation sent.", close);
       if (result?.invitation_token) setInvitation({ name: String(form.get("name")), token: result.invitation_token });
     } else if (action.type === "resend") {
-      const result = await panel.run(() => api.resendAdministrator(action.admin.id, reason), "Administrator invitation queued.", close);
+      const result = await panel.run(() => api.resendAdministrator(action.admin.id, reason), "Administrator invitation sent.", close);
       if (result?.invitation_token) setInvitation({ name: action.admin.name, token: result.invitation_token });
     } else {
       await panel.run(() => api.deactivateAdministrator(action.admin.id, { reason, revision: action.admin.revision }), "Administrator deactivated.", close);

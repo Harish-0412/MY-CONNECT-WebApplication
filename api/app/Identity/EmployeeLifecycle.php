@@ -114,6 +114,7 @@ final class EmployeeLifecycle
         DB::table('password_reset_tokens')->where('email', $user->email)->delete();
         $this->events->append($manager, $employee, null, WorkforceEvents::OFFBOARDED, $user->session_version);
         app(\App\Crm\AssignmentEngine::class)->release($manager, $employee, $reason);
+        app(\App\Telephony\DispositionService::class)->releaseOnOffboarding($manager, $employee, $reason);
         $this->audit->record($manager, $employee,
             $employee->role === 'super_admin' ? 'super_admin.deactivated' : 'employee.deactivated', $reason);
     }

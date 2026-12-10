@@ -1,46 +1,37 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { api, ApiError, pagesPreview, type DirectoryMember, type DirectoryPage, type EmployeeSession, type LoginState } from "../lib/api";
+import { api, ApiError, pagesPreview, type DirectoryPage, type EmployeeSession, type LoginState } from "../lib/api";
 import { signOut as signOutFirebase } from "firebase/auth";
 import { firebaseAuth } from "../lib/firebase";
-import { roleLabels } from "../lib/workspace-labels";
-import DataTable, { type Column } from "./data-table";
 import { Enrollment, IdentityPanel, message, SignIn } from "./identity-forms";
 import LoginPreloader from "./login-preloader";
-import Workforce from "./workforce";
-import Organization from "./organization";
+import Workforce, { type WorkforceHandle } from "./workforce";
+import Organization, { MemberDirectory } from "./organization";
 import { Administrators, Audit } from "./governance";
 import Customers from "./customers";
 import Imports from "./imports";
 import Assignments from "./assignments";
 import Privacy from "./privacy";
 import Readiness from "./readiness";
+import Communications from "./communications";
 import CatalogSettings from "./catalog-settings";
-import WorkspaceDashboard, { workspaceSection } from "./ui/workspace-dashboard";
+import TelephonyWorkspace from "./telephony";
+import WorkspaceDashboard, { isCallingSection, workspaceSection } from "./ui/workspace-dashboard";
 import WorkspaceOverview from "./ui/workspace-overview";
 import FirebaseAccess from "./firebase-access";
 
-const columns: Column<DirectoryMember>[] = [
-  { key: "name", label: "Name", cell: (row) => row.name },
-  { key: "role", label: "Role", cell: (row) => roleLabels[row.role] },
-  { key: "branch", label: "Branch", cell: (row) => row.branch ?? "—" },
-  { key: "team", label: "Team", cell: (row) => row.team ?? "—" },
-  { key: "extension", label: "Extension", cell: (row) => row.extension ?? "—" },
-  { key: "status", label: "Status", cell: (row) => row.active ? "Active" : "Offboarded" },
-];
-
-export default function LiveWorkspace({ legacy = false }: { legacy?: boolean }) {
+export default function LiveWorkspace({ legacy = false, organizationPage = false, signInPage = false }: { legacy?: boolean; organizationPage?: boolean; signInPage?: boolean }) {
   const [status, setStatus] = useState("Checking your session…");
   return (
     <>
-      <div inert={!!status}><WorkspaceContent onStatus={setStatus} legacy={legacy} /></div>
+      <div inert={!!status}><WorkspaceContent onStatus={setStatus} legacy={legacy} organizationPage={organizationPage} signInPage={signInPage} /></div>
       <LoginPreloader status={status} />
     </>
   );
 }
 
-function WorkspaceContent({ onStatus, legacy }: { onStatus: (status: string) => void; legacy: boolean }) {
+function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { onStatus: (status: string) => void; legacy: boolean; organizationPage: boolean; signInPage: boolean }) {
   const [session, setSession] = useState<EmployeeSession | null>(null);
   const [directory, setDirectory] = useState<DirectoryPage | null>(null);
   const [mode, setMode] = useState<LoginState | "loading" | "signin">("loading");
@@ -48,10 +39,12 @@ function WorkspaceContent({ onStatus, legacy }: { onStatus: (status: string) => 
   const [pending, setPending] = useState(false);
   const [section, setSection] = useState("");
   const [change, setChange] = useState<{ employee_id: string } | null>(null);
+  const [structureRevision, setStructureRevision] = useState(0);
   const [liveUpdates, setLiveUpdates] = useState(true);
   const [resumeFirebase, setResumeFirebase] = useState(true);
   const sessionVersion = useRef(0);
   const firebaseUser = useRef<string | null>(null);
+  const workforceRef = useRef<WorkforceHandle>(null);
   const directoryPage = useEffectEvent(() => directory?.meta.page);
 
   useEffect(() => {
@@ -61,17 +54,24 @@ function WorkspaceContent({ onStatus, legacy }: { onStatus: (status: string) => 
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
 
-  useEffect(() => { window.scrollTo(0, 0); }, [section]);
+  useEffect(() => {
+    if (mode !== "authenticated" || !session) return;
+    if ((organizationPage || section === "directory") && (section === "workforce" || section === "directory")) {
+      document.getElementById(section)?.scrollIntoView();
+    } else {
+      window.scrollTo(0, 0);
+    }
+  }, [organizationPage, section, mode, session]);
 
   useEffect(() => {
-    if (!pagesPreview || mode !== "authenticated" || !["", "workspace", "directory"].includes(section)) return;
+    if (!pagesPreview || mode !== "authenticated" || (!organizationPage && !["", "workspace", "directory"].includes(section))) return;
     let current = true;
     const version = sessionVersion.current;
     void api.directory().then((result) => {
       if (current && version === sessionVersion.current) setDirectory(result);
     }).catch(() => { /* Preserve the last directory result. */ });
     return () => { current = false; };
-  }, [mode, section]);
+  }, [mode, section, organizationPage]);
 
   const signedOut = useCallback(() => {
     sessionVersion.current++;
@@ -82,13 +82,23 @@ function WorkspaceContent({ onStatus, legacy }: { onStatus: (status: string) => 
       }
     }
     firebaseUser.current = null;
-    setSession(null); setDirectory(null); setChange(null); setMode("signin");
-  }, []);
+    setSession(null); setDirectory(null); setChange(null);
+    if (!pagesPreview && !legacy && !signInPage && !organizationPage) {
+      window.location.replace("/welcome");
+      return;
+    }
+    setMode("signin");
+  }, [legacy, signInPage, organizationPage]);
 
   const restore = useCallback(async (isCurrent: () => boolean = () => true) => {
     const version = ++sessionVersion.current;
+    setError("");
     try {
       const user = await api.me();
+      if (signInPage && !pagesPreview && !user.mfa_enrollment_required) {
+        window.location.replace("/");
+        return;
+      }
       const people = user.permissions.includes("directory.read") ? await api.directory() : null;
       if (isCurrent() && version === sessionVersion.current) {
         firebaseUser.current = user.firebase_uid ?? null;
@@ -101,7 +111,7 @@ function WorkspaceContent({ onStatus, legacy }: { onStatus: (status: string) => 
       signedOut();
       if (!(cause instanceof ApiError && [401, 403].includes(cause.status))) setError(message(cause));
     }
-  }, [signedOut]);
+  }, [signedOut, signInPage]);
 
   useEffect(() => {
     let mounted = true;
@@ -146,12 +156,13 @@ function WorkspaceContent({ onStatus, legacy }: { onStatus: (status: string) => 
   }, [session, restore, signedOut]);
 
   useEffect(() => {
+    if (mode !== "authenticated") return;
     let active = true;
     void api.capabilities().then((capabilities) => {
       if (active) setLiveUpdates(capabilities.workforce_stream);
     }).catch(() => { /* Keep the stream enabled and let the stream fall back. */ });
     return () => { active = false; };
-  }, []);
+  }, [mode]);
 
   useEffect(() => {
     if (pagesPreview || !liveUpdates || mode !== "authenticated") return;
@@ -184,6 +195,10 @@ function WorkspaceContent({ onStatus, legacy }: { onStatus: (status: string) => 
     try {
       await api.signOut();
       if (!pagesPreview && session?.firebase_uid) await signOutFirebase(firebaseAuth());
+      if (!pagesPreview && !legacy) {
+        window.location.replace("/signin");
+        return;
+      }
       signedOut();
     } catch (cause) { setError(message(cause)); } finally { setPending(false); }
   }
@@ -214,7 +229,9 @@ function WorkspaceContent({ onStatus, legacy }: { onStatus: (status: string) => 
       <PreviewRole current="" pending={pending} onSelect={previewAs} />
     </div>
   </IdentityPanel>;
-  if (mode === "signin" && !legacy) return <FirebaseAccess mode="signin" resumeExisting={resumeFirebase} />;
+  if (mode === "signin" && !pagesPreview && !legacy && !signInPage && !organizationPage) return null;
+  if (mode === "signin" && !legacy) return <FirebaseAccess mode="signin" resumeExisting={resumeFirebase}
+    serviceError={error} onRetry={() => void restore()} />;
   if (mode === "signin" || mode === "mfa_challenge") return (
     <>
       {error && <p role="alert" className="form-feedback error">{error}</p>}
@@ -227,37 +244,75 @@ function WorkspaceContent({ onStatus, legacy }: { onStatus: (status: string) => 
   );
   if (mode === "mfa_enrollment") return <Enrollment onComplete={restore} onSignOut={signOut} />;
   if (!session) return null;
-  const active = workspaceSection(section, session.permissions);
+  const active = organizationPage ? "organization" : workspaceSection(section, session.permissions);
+  const callingActive = isCallingSection(active);
+  const callingLeadId = section.startsWith("telephony/lead/") ? section.slice("telephony/lead/".length) : "";
+  const customersPath = section.startsWith("customers") ? section : "customers";
+  const showEmployeeDirectoryOnly =
+    (organizationPage || section === "directory") &&
+    !session.permissions.includes("structure.read") &&
+    session.permissions.includes("directory.read");
 
   return (
     <WorkspaceDashboard session={session} active={active} pending={pending} signOut={() => void signOut()}
       preview={pagesPreview && <><p><strong>Public demo</strong> · Sample data. Changes reset when you reload.</p>
         <PreviewRole current={session.employee_id} pending={pending} onSelect={previewAs} /></>}>
       {error && <p role="alert" className="error">{error}</p>}
-      {active === "workspace" && session.permissions.includes("crm.read") && (
+      {active === "workspace" && !showEmployeeDirectoryOnly && session.permissions.includes("crm.read") && (
         <WorkspaceOverview key={session.employee_id} session={session} revision={change} onSessionExpired={signedOut} />
       )}
-      {(active === "workspace" || active === "directory") && <section id="directory" aria-labelledby="directory-title" className="directory">
-        <header><h2 id="directory-title">Directory</h2></header>
-        <DataTable caption="Workspace directory" columns={columns} rows={directory?.data ?? []} rowKey={(row) => row.employee_id} />
-        {directory && (directory.meta.page > 1 || directory.meta.total > directory.meta.per_page) && (
-          <nav className="pagination" aria-label="Directory pages">
-            <button disabled={pending || directory.meta.page <= 1} onClick={() => void page(directory.meta.page - 1)}>Previous</button>
-            <span>Page {directory.meta.page}</span>
-            <button disabled={pending || directory.meta.page * directory.meta.per_page >= directory.meta.total} onClick={() => void page(directory.meta.page + 1)}>Next</button>
-          </nav>
-        )}
-      </section>}
-      {active === "workforce" && <Workforce onSessionExpired={signedOut} change={change} />}
-      {active === "organization" && <Organization permissions={session.permissions} onSessionExpired={signedOut} onChanged={() => void restore()} />}
+      {showEmployeeDirectoryOnly && (
+        <MemberDirectory directory={directory} pending={pending} onPage={page} />
+      )}
+      {active === "organization" && !showEmployeeDirectoryOnly && (session.permissions.includes("structure.read")
+        ? <div className="organization-onboarding">
+          <Organization
+            permissions={session.permissions}
+            onSessionExpired={signedOut}
+            onChanged={() => {
+              setStructureRevision((value) => value + 1);
+              void restore();
+            }}
+            directory={directory}
+            directoryPending={pending}
+            onDirectoryPage={page}
+            onManageMember={(employeeId) => workforceRef.current?.openEmployee(employeeId)}
+            onInviteToScope={(branchId, teamId) => workforceRef.current?.openInvite(branchId || undefined, teamId || undefined)}
+          />
+          {session.permissions.includes("workforce.manage") && (
+            <Workforce
+              ref={workforceRef}
+              key={structureRevision}
+              onSessionExpired={signedOut}
+              change={change}
+              onChanged={() => void restore()}
+            />
+          )}
+        </div>
+        : <p role="alert">You don’t have access to the organization structure.</p>)}
       {active === "administrators" && <Administrators onSessionExpired={signedOut} />}
       {active === "audit" && <Audit onSessionExpired={signedOut} />}
-      {active === "customers" && <Customers key={section} path={section} manage={session.permissions.includes("crm.intake")} onSessionExpired={signedOut} />}
+
       {active === "catalog" && <CatalogSettings ownBranch={session.scope.branch_id} onSessionExpired={signedOut} />}
-      {active === "imports" && <Imports ownBranch={session.scope.branch_id} onSessionExpired={signedOut} />}
-      {active === "assignments" && <Assignments ownBranch={session.scope.branch_id} onSessionExpired={signedOut} />}
       {active === "privacy" && <Privacy ownBranch={session.scope.branch_id} onSessionExpired={signedOut} />}
       {active === "readiness" && <Readiness onSessionExpired={signedOut} />}
+      {callingActive && <div className="calling-page">
+        {session.permissions.includes("telephony.read") && (
+          <TelephonyWorkspace key={callingLeadId} session={session} initialLeadId={callingLeadId}
+            onSessionExpired={signedOut} />
+        )}
+        {session.permissions.includes("crm.read") && (
+          <Customers key={customersPath} path={customersPath} manage={session.permissions.includes("crm.intake")}
+            canCall={session.permissions.includes("telephony.call")} onSessionExpired={signedOut} />
+        )}
+        {session.permissions.includes("crm.import") && (
+          <Imports ownBranch={session.scope.branch_id} onSessionExpired={signedOut} />
+        )}
+        {session.permissions.includes("crm.assign") && (
+          <Assignments ownBranch={session.scope.branch_id} onSessionExpired={signedOut} />
+        )}
+      </div>}
+      {active === "communications" && <Communications section={section} permissions={session.permissions} onSessionExpired={signedOut} />}
     </WorkspaceDashboard>
   );
 }

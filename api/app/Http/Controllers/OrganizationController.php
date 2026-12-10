@@ -23,12 +23,39 @@ final class OrganizationController
     {
         $actor = $this->access->authorize($request->attributes->get('workforce.employee'), 'structure.read');
 
+        $active = DB::table('employees')->where('organization_id', $actor->organization_id)->where('active', true);
+        $branchMembers = $this->countBy((clone $active), 'branch_id');
+        $teamMembers = $this->countBy((clone $active), 'team_id');
+        $branchTeams = $this->countBy(DB::table('teams'), 'branch_id');
+        $branchDepartments = $this->countBy(DB::table('departments'), 'branch_id');
+        $departmentTeams = $this->countBy(DB::table('teams'), 'department_id');
+        $departmentMembers = $this->countBy(DB::table('employees')->where('active', true)
+            ->join('teams', 'teams.id', '=', 'employees.team_id'), 'teams.department_id');
+
+        $rows = fn (Builder $query, string $kind, \Closure $counts) => $query->orderBy('name')->orderBy('id')
+            ->get($this->columns($kind))->map(fn (stdClass $row) => array_merge((array) $row, $counts($row)));
+
         return response()->json(['data' => [
             'organization' => DB::table('organizations')->where('id', $actor->organization_id)->first(['id', 'name', 'timezone', 'revision']),
-            'branches' => $this->access->branches($actor)->orderBy('name')->orderBy('id')->get(['id', 'name', 'revision']),
-            'departments' => $this->access->departments($actor)->orderBy('name')->orderBy('id')->get(['id', 'name', 'branch_id', 'revision']),
-            'teams' => $this->access->teams($actor)->orderBy('name')->orderBy('id')->get(['id', 'name', 'branch_id', 'department_id', 'revision']),
+            'branches' => $rows($this->access->branches($actor), 'branches', fn (stdClass $row) => [
+                'member_count' => $branchMembers[$row->id] ?? 0,
+                'department_count' => $branchDepartments[$row->id] ?? 0,
+                'team_count' => $branchTeams[$row->id] ?? 0,
+            ]),
+            'departments' => $rows($this->access->departments($actor), 'departments', fn (stdClass $row) => [
+                'member_count' => $departmentMembers[$row->id] ?? 0,
+                'team_count' => $departmentTeams[$row->id] ?? 0,
+            ]),
+            'teams' => $rows($this->access->teams($actor), 'teams', fn (stdClass $row) => [
+                'member_count' => $teamMembers[$row->id] ?? 0,
+            ]),
         ]]);
+    }
+
+    private function countBy(Builder $query, string $column): array
+    {
+        return $query->selectRaw($column.' as key, count(*) as aggregate')->whereNotNull($column)->groupBy($column)
+            ->pluck('aggregate', 'key')->map(fn ($count) => (int) $count)->all();
     }
 
     public function settings(Request $request): Response
@@ -138,9 +165,9 @@ final class OrganizationController
     private function columns(string $kind): array
     {
         return match ($kind) {
-            'branches' => ['id', 'name', 'revision'],
-            'departments' => ['id', 'name', 'revision', 'branch_id'],
-            'teams' => ['id', 'name', 'revision', 'branch_id', 'department_id'],
+            'branches' => ['id', 'name', 'description', 'location', 'leader_email', 'member_capacity', 'revision'],
+            'departments' => ['id', 'name', 'description', 'leader_email', 'branch_id', 'revision'],
+            'teams' => ['id', 'name', 'description', 'leader_email', 'member_capacity', 'branch_id', 'department_id', 'revision'],
         };
     }
 
@@ -158,6 +185,14 @@ final class OrganizationController
         }
         $rules['branch_id'] = $create && $kind !== 'branches' ? ['required', 'string', 'max:48'] : ['prohibited'];
         $rules['department_id'] = $kind === 'teams' ? ['nullable', 'string', 'max:48'] : ['prohibited'];
+        $rules['description'] = ['nullable', 'string', 'max:500'];
+        $rules['leader_email'] = ['nullable', 'email', 'max:254'];
+        if ($kind === 'branches') {
+            $rules['location'] = ['nullable', 'string', 'max:150'];
+        }
+        if ($kind !== 'departments') {
+            $rules['member_capacity'] = ['nullable', 'integer', 'min:0', 'max:10000'];
+        }
 
         return $rules;
     }
@@ -165,6 +200,11 @@ final class OrganizationController
     private function values(string $kind, string $branch, array $input): array
     {
         $values = ['name' => $input['name']];
+        foreach (['description', 'leader_email', 'location', 'member_capacity'] as $field) {
+            if (array_key_exists($field, $input)) {
+                $values[$field] = $input[$field] === '' ? null : $input[$field];
+            }
+        }
         if ($kind === 'teams' && array_key_exists('department_id', $input)) {
             $department = $input['department_id'];
             if ($department !== null && ! DB::table('departments')->where('branch_id', $branch)->where('id', $department)->exists()) {

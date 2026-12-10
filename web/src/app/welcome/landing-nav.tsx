@@ -55,7 +55,7 @@ export default function LandingNav() {
               ))}
             </div>
           </details>
-          <Link className={styles.signIn} href="/">{process.env.NEXT_PUBLIC_PAGES_PREVIEW === "true" ? "Open demo" : "Sign in"} <span aria-hidden="true">↗</span></Link>
+          <Link className={styles.signIn} href={process.env.NEXT_PUBLIC_PAGES_PREVIEW === "true" ? "/" : "/signin"}>{process.env.NEXT_PUBLIC_PAGES_PREVIEW === "true" ? "Open demo" : "Sign in"} <span aria-hidden="true">↗</span></Link>
         </div>
         <a className={styles.help} href="#access">Account help <span aria-hidden="true">↓</span></a>
       </nav>

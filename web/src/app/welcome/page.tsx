@@ -27,7 +27,12 @@ export default function Welcome() {
             <p className={styles.kicker}>MY CONNECT · Workforce management</p>
             <h1 id="intro">One workforce directory for <em>every branch.</em></h1>
             <p className={styles.intro}>A shared workspace for telecalling teams to manage people, team assignments, and access across branches.</p>
-            <Link className={styles.cta} href="/">Open workspace <span aria-hidden="true">↗</span></Link>
+            <div className={styles.heroActions}>
+              <Link className={styles.cta} href={process.env.NEXT_PUBLIC_PAGES_PREVIEW === "true" ? "/" : "/signin"}>Open workspace <span aria-hidden="true">↗</span></Link>
+              {process.env.NEXT_PUBLIC_PAGES_PREVIEW !== "true" && (
+                <Link className={styles.secondaryCta} href="/register">Create workspace</Link>
+              )}
+            </div>
           </div>
           <DotField />
 
@@ -49,7 +54,7 @@ export default function Welcome() {
           </div>
         </section>
       </main>
-      <footer className={styles.footer}><div><p className={styles.kicker}>MY CONNECT</p><h2>Your team awaits.</h2><a className={styles.credit} href="https://skiper-ui.com/v1/skiper19">Scroll effect by Skiper UI</a></div><Link className={styles.cta} href="/">Enter workspace <span aria-hidden="true">↗</span></Link></footer>
+      <footer className={styles.footer}><div><p className={styles.kicker}>MY CONNECT</p><h2>Your team awaits.</h2><a className={styles.credit} href="https://skiper-ui.com/v1/skiper19">Scroll effect by Skiper UI</a></div><Link className={styles.cta} href={process.env.NEXT_PUBLIC_PAGES_PREVIEW === "true" ? "/" : "/signin"}>Enter workspace <span aria-hidden="true">↗</span></Link></footer>
     </div>
   );
 }

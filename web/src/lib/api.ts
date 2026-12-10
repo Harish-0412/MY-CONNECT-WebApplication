@@ -40,7 +40,109 @@ export type ReadinessReport = components["schemas"]["ReadinessReport"];
 export type ReadinessRun = components["schemas"]["ReadinessRun"];
 export type SecretReference = components["schemas"]["SecretReference"];
 export type ReleaseApproval = components["schemas"]["ReleaseApproval"];
+export type CallSession = components["schemas"]["CallSession"];
+export type CallSessionDetail = components["schemas"]["CallSessionDetail"];
+export type CallLeg = components["schemas"]["CallLeg"];
+export type ProviderInboxItem = components["schemas"]["ProviderInboxItem"];
+export type AdmissionContext = components["schemas"]["AdmissionContext"];
+export type CallDispositionItem = components["schemas"]["CallDispositionItem"];
+export type TelephonyTask = components["schemas"]["TelephonyTask"];
+export type CallsPage = operations["listCalls"]["responses"][200]["content"]["application/json"];
 export type CrmImportPreview = CrmImportBatch & { replayed: boolean };
+export type NotificationItem = {
+  id: string;
+  organization_id: string;
+  branch_id: string | null;
+  recipient_employee_id: string;
+  category: string;
+  title: string;
+  body: string;
+  action_url: string | null;
+  metadata: Record<string, unknown> | null;
+  status: "pending" | "delivered" | "read" | "acknowledged" | "failed" | "escalated" | "cancelled";
+  delivered_at: string | null;
+  read_at: string | null;
+  acknowledged_at: string | null;
+  expires_at: string | null;
+  retry_attempts: number;
+  max_retries: number;
+  next_retry_at: string | null;
+  related_type: string | null;
+  related_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+export type DeliveryLog = {
+  id: string;
+  channel: string;
+  status: string;
+  error_message: string | null;
+  attempt_number: number;
+  attempted_at: string;
+  next_attempt_at: string | null;
+};
+export type ScheduleItem = {
+  id: string;
+  organization_id: string;
+  branch_id: string | null;
+  recipient_employee_id: string | null;
+  next_run_at: string | null;
+  last_run_at: string | null;
+  title: string;
+  schedule_type: "one_time" | "daily" | "weekly" | "monthly" | "cron";
+  cron_expression: string | null;
+  starts_at: string;
+  ends_at: string | null;
+  recurrence_rules: Record<string, unknown> | null;
+  notification_category: string;
+  notification_template: { title?: string; body?: string } | null;
+  status: "active" | "paused" | "completed" | "cancelled";
+  retry_policy: RetryPolicy;
+  escalation_rules: {
+    after_minutes?: number;
+    levels?: { role: string; delay_minutes: number }[];
+  } | null;
+  created_by_employee_id: string;
+  created_at: string;
+  updated_at: string;
+};
+export type RetryPolicy = {
+  max_attempts: number;
+  backoff_type: "linear" | "exponential" | "fixed";
+  initial_delay_seconds: number;
+  max_delay_seconds?: number | null;
+  jitter_percent?: number;
+  retry_on_statuses?: string[];
+};
+export type CalendarEvent = {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  resource: { type: string; category: string };
+};
+export type ScheduleCreatePayload = {
+  title: string;
+  schedule_type: "one_time" | "daily" | "weekly" | "monthly";
+  recipient_employee_id: string;
+  cron_expression?: string;
+  starts_at: string;
+  ends_at?: string;
+  notification_category: string;
+  notification_template?: { title?: string; body?: string };
+  retry_policy: RetryPolicy;
+  escalation_rules?: {
+    after_minutes?: number;
+    levels?: { role: string; delay_minutes: number }[];
+  };
+  recurrence_rules?: Record<string, unknown>;
+};
+export type ScheduleUpdatePayload = {
+  title?: string;
+  status?: "active" | "paused" | "cancelled";
+  ends_at?: string | null;
+};
 
 type OpenSession = operations["openDemoSession"]["requestBody"]["content"]["application/json"];
 type Capabilities = operations["capabilities"]["responses"][200]["content"]["application/json"];
@@ -70,16 +172,24 @@ export class ApiError extends Error {
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set("Accept", "application/json");
-  const response = pagesPreview
-    ? await (await import("./pages-preview")).previewResponse(path, options)
-    : await fetch(path, { ...options, headers, credentials: "same-origin", cache: "no-store" });
+  const unavailable = "The Laravel API is not running. Start the local stack on port 8080, or set MY_CONNECT_API_PROXY to your API URL and restart the frontend.";
+  let response: Response;
+  try {
+    response = pagesPreview
+      ? await (await import("./pages-preview")).previewResponse(path, options)
+      : await fetch(path, { ...options, headers, credentials: "same-origin", cache: "no-store" });
+  } catch (cause) {
+    if (cause instanceof Error && cause.name === "AbortError") throw cause;
+    throw new ApiError(503, "INTERNAL_ERROR", unavailable);
+  }
   if (response.status === 204) return undefined as T;
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { error?: ApiErrorPayload } | null;
     throw new ApiError(
       response.status,
       body?.error?.code ?? "INTERNAL_ERROR",
-      Object.values(body?.error?.fields ?? {})[0]?.[0] ?? body?.error?.message ?? "The workspace service is unavailable.",
+      Object.values(body?.error?.fields ?? {})[0]?.[0] ?? body?.error?.message
+        ?? (response.status === 404 || response.status >= 500 ? unavailable : "The workspace service is unavailable."),
     );
   }
   const body = await response.text();
@@ -259,6 +369,140 @@ export const api = {
   },
   async capabilities() {
     return (await request<Capabilities>("/api/v1/capabilities")).data;
+  },
+  calls(page = 1, state = "") {
+    const query = new URLSearchParams({ page: String(page) });
+    if (state) query.set("state", state);
+    return request<CallsPage>("/api/v1/telephony/calls?" + query);
+  },
+  async call(id: string) {
+    return (await request<{ data: CallSessionDetail }>("/api/v1/telephony/calls/" + encodeURIComponent(id))).data;
+  },
+  async abortCall(id: string) {
+    return (await mutate<{ data: CallSessionDetail }>("/api/v1/telephony/calls/" + encodeURIComponent(id) + "/abort")).data;
+  },
+  async deleteCall(id: string) {
+    return mutate<void>("/api/v1/telephony/calls/" + encodeURIComponent(id), undefined, "DELETE");
+  },
+  async initiateCall(payload: Body<"initiateCall">) {
+    return mutate<{ data: CallSessionDetail; replayed: boolean }>("/api/v1/telephony/calls", payload);
+  },
+  async simulateCallEvent(id: string, payload: Body<"simulateCallEvent">) {
+    return mutate<{ data: CallSessionDetail; ingest: { status: string; inbox_id: string | null; event_type: string } }>(
+      "/api/v1/telephony/calls/" + encodeURIComponent(id) + "/events",
+      payload,
+    );
+  },
+  async resolveCallDisposition(id: string, payload: Body<"resolveCallDisposition">) {
+    return mutate<{ data: CallSessionDetail; replayed: boolean }>(
+      "/api/v1/telephony/calls/" + encodeURIComponent(id) + "/disposition",
+      payload,
+    );
+  },
+  async telephonyAdmissionContext() {
+    return (await request<{ data: AdmissionContext }>("/api/v1/telephony/admission-context")).data;
+  },
+  async updateTelephonyEndpoint(payload: Body<"updateTelephonyEndpoint">) {
+    return (await mutate<{ data: AdmissionContext }>("/api/v1/telephony/endpoint", payload, "PUT")).data;
+  },
+  pendingDispositions(page = 1, includeCompleted = false) {
+    const query = new URLSearchParams({ page: String(page) });
+    if (includeCompleted) query.set("include_completed", "1");
+    return request<PageResult<CallDispositionItem>>("/api/v1/telephony/dispositions/pending?" + query);
+  },
+  async correctDisposition(id: string, payload: Body<"correctCallDisposition">) {
+    return (await mutate<{ data: CallSessionDetail }>(
+      "/api/v1/telephony/dispositions/" + encodeURIComponent(id) + "/correct",
+      payload,
+    )).data;
+  },
+  telephonyTasks(page = 1, status = "", overdue = false) {
+    const query = new URLSearchParams({ page: String(page) });
+    if (status) query.set("status", status);
+    if (overdue) query.set("overdue", "1");
+    return request<PageResult<TelephonyTask>>("/api/v1/telephony/tasks?" + query);
+  },
+  async updateTelephonyTask(id: string, payload: Body<"updateTelephonyTask">) {
+    return (await mutate<{ data: TelephonyTask }>(
+      "/api/v1/telephony/tasks/" + encodeURIComponent(id),
+      payload,
+      "PATCH",
+    )).data;
+  },
+  async placeTaskCallback(id: string, requestId: string) {
+    return mutate<{ data: CallSessionDetail; replayed: boolean }>(
+      "/api/v1/telephony/tasks/" + encodeURIComponent(id) + "/call",
+      { request_id: requestId },
+    );
+  },
+  telephonyInbox(page = 1) {
+    return request<PageResult<ProviderInboxItem>>("/api/v1/telephony/inbox?page=" + page);
+  },
+  async reconcileCalls() {
+    return (await mutate<{ data: { checked: number; reconciled: number; uncertain: number } }>("/api/v1/telephony/reconcile")).data;
+  },
+  async notifications(page = 1, status = "", category = "", search = "") {
+    const query = new URLSearchParams({ page: String(page) });
+    if (status) query.set("status", status);
+    if (category) query.set("category", category);
+    if (search) query.set("search", search);
+    return request<{ data: NotificationItem[]; meta: Pagination }>("/api/v1/notifications?" + query);
+  },
+
+  async notificationUnreadCount() {
+    return (await request<{ data: { unread_count: number } }>("/api/v1/notifications/unread-count")).data;
+  },
+
+  async notificationShow(id: string) {
+    return (await request<{ data: NotificationItem }>("/api/v1/notifications/" + encodeURIComponent(id))).data;
+  },
+
+  async notificationMarkRead(id: string) {
+    return mutate<void>("/api/v1/notifications/" + encodeURIComponent(id) + "/read", undefined, "PATCH");
+  },
+
+  async notificationAcknowledge(id: string) {
+    return mutate<void>("/api/v1/notifications/" + encodeURIComponent(id) + "/acknowledge", undefined, "PATCH");
+  },
+
+  async notificationCancel(id: string, reason: string) {
+    return mutate<void>("/api/v1/notifications/" + encodeURIComponent(id) + "/cancel", { reason }, "POST");
+  },
+
+  async notificationDeliveryStatus(id: string) {
+    return (await request<{ data: DeliveryLog[] }>("/api/v1/notifications/" + encodeURIComponent(id) + "/delivery-status")).data;
+  },
+
+  async schedules(page = 1, status = "") {
+    const query = new URLSearchParams({ page: String(page) });
+    if (status) query.set("status", status);
+    return request<{ data: ScheduleItem[]; meta: Pagination }>("/api/v1/schedules?" + query);
+  },
+  async scheduleRecipients() {
+    return (await request<{ data: { id: string; name: string; branch_id: string | null }[] }>("/api/v1/schedules/recipients")).data;
+  },
+
+  async scheduleCalendar(start?: string, end?: string) {
+    const query = new URLSearchParams;
+    if (start) query.set("start", start);
+    if (end) query.set("end", end);
+    return request<{ data: CalendarEvent[] }>("/api/v1/schedules/calendar?" + query);
+  },
+
+  async scheduleUpcoming(hours = 24) {
+    return (await request<{ data: ScheduleItem[] }>("/api/v1/schedules/upcoming?hours=" + hours)).data;
+  },
+
+  async scheduleShow(id: string) {
+    return (await request<{ data: ScheduleItem }>("/api/v1/schedules/" + encodeURIComponent(id))).data;
+  },
+
+  async scheduleCreate(payload: ScheduleCreatePayload) {
+    return mutate<{ data: ScheduleItem }>("/api/v1/schedules", payload);
+  },
+
+  async scheduleUpdate(id: string, payload: Partial<ScheduleUpdatePayload>) {
+    return (await mutate<{ data: ScheduleItem }>("/api/v1/schedules/" + encodeURIComponent(id), payload, "PATCH")).data;
   },
   async me() {
     return (await request<CurrentEmployee>("/api/v1/me")).data;

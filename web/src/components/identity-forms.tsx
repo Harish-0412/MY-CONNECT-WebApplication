@@ -166,7 +166,7 @@ export function PasswordWorkflow({ mode }: { mode: "invite" | "forgot" | "reset"
             {mode === "forgot" ? "If the account is eligible, you’ll receive a password reset email."
               : mode === "invite" ? "Your account is activated. You can now sign in." : "Your password has been changed."}
           </p>
-          <Link href="/">Go to sign-in</Link>
+          <Link href="/?auth=legacy">Go to sign-in</Link>
         </div>
       ) : (
         <form className="identity-form" onSubmit={(event) => void submit(event)}>
@@ -180,7 +180,7 @@ export function PasswordWorkflow({ mode }: { mode: "invite" | "forgot" | "reset"
           )}
           {error && <p role="alert" className="error">{error}</p>}
           <button className="primary" type="submit" disabled={pending}>{mode === "forgot" ? "Send reset link" : mode === "invite" ? "Activate account" : "Save password"}</button>
-          <Link href="/">Back to sign-in</Link>
+          <Link href="/?auth=legacy">Back to sign-in</Link>
         </form>
       )}
     </IdentityPanel>

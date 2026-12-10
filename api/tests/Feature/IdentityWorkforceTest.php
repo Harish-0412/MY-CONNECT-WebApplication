@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Identity\EmployeeLifecycle;
 use App\Identity\InvitationService;
 use App\Models\User;
+use App\Notifications\AccountLink;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -15,6 +17,58 @@ use Tests\TestCase;
 class IdentityWorkforceTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_invitation_email_identifies_the_member_role_and_scope(): void
+    {
+        Notification::fake();
+        [$manager, $branch, $team] = $this->organization();
+        $email = Str::lower(Str::random(12)).'@workspace.test';
+        $created = app(EmployeeLifecycle::class)->invite($manager, [
+            'name' => 'New teammate', 'email' => $email, 'role' => 'team_leader',
+            'branch_id' => $branch, 'team_id' => $team,
+        ]);
+        $member = User::where('email', $email)->firstOrFail();
+
+        Notification::assertSentTo($member, AccountLink::class, function (AccountLink $notification) use ($member, $created): bool {
+            $message = $notification->toMail($member);
+            $html = $message->render();
+
+            return str_contains($html, 'Employee ID: <strong>'.$created['id'].'</strong>')
+                && str_contains($html, 'Team Leader')
+                && str_contains($html, 'Workspace: Workspace ')
+                && str_contains($html, 'Branch: Branch ')
+                && str_contains($html, 'Team: Team ')
+                && str_contains($html, 'Assign leads to your people.')
+                && str_contains($html, 'Plan shifts and escalation rules.')
+                && str_contains($message->actionUrl, '/activate#token=');
+        });
+
+        $this->assertDatabaseHas('employees', ['id' => $created['id'], 'role' => 'team_leader',
+            'branch_id' => $branch, 'team_id' => $team]);
+    }
+
+    public function test_each_member_gets_a_distinct_id_and_an_email_cannot_be_invited_twice(): void
+    {
+        Notification::fake();
+        [$manager, $branch, $team] = $this->organization();
+        $service = app(EmployeeLifecycle::class);
+        $firstEmail = Str::lower(Str::random(12)).'@workspace.test';
+        $first = $service->invite($manager, [
+            'name' => 'First member', 'email' => $firstEmail, 'role' => 'employee',
+            'branch_id' => $branch, 'team_id' => $team,
+        ]);
+        $second = $service->invite($manager, [
+            'name' => 'Second member', 'email' => Str::lower(Str::random(12)).'@workspace.test',
+            'role' => 'team_leader', 'branch_id' => $branch, 'team_id' => $team,
+        ]);
+        $this->assertNotSame($first['id'], $second['id']);
+
+        $this->expectException(ValidationException::class);
+        $service->invite($manager, [
+            'name' => 'Duplicate member', 'email' => $firstEmail, 'role' => 'employee',
+            'branch_id' => $branch, 'team_id' => $team,
+        ]);
+    }
 
     public function test_replaced_expired_and_used_invitation_links_are_rejected(): void
     {

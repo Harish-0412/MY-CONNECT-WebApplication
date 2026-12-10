@@ -6,6 +6,8 @@ The Laravel API and Next.js workspace support account activation and recovery, a
 
 The [branch CRM guide](docs/branch-crm.md) covers customer search, lead intake, timelines, phone-key configuration and rotation. The [Tier 2 operations guide](docs/tier2-operations.md) covers spreadsheet import, the assignment queue, and privacy requests. The [staging readiness guide](docs/staging-readiness.md) lists the secret-store references, the live checks and the Super Admin sign-offs.
 
+The [Tier 4 workflow plan](docs/tier4-workflow-plan.md) tracks the real-data reminder delivery now underway and the remaining work queue, escalation, calendar, and release phases.
+
 Use Node.js 24 and Docker with the Compose plugin. Run from the project root.
 
 ~~~sh
@@ -15,6 +17,8 @@ docker compose up -d --no-build
 ~~~
 
 Open [localhost:8080](http://localhost:8080) after provisioning your first administrator. The runbook explains how to provision an organization and its first teams. The gateway forwards /api/v1, /sanctum/csrf-cookie and /up to Laravel and serves the remaining paths from Next.js. MySQL, Redis, the S3-compatible store, and the SMTP inbox run on the container network. Mail delivered to the local SMTP inbox is visible at [localhost:8025](http://localhost:8025).
+
+When running `pnpm --dir web dev` directly, the frontend on port 3000 forwards API and CSRF requests to `http://127.0.0.1:8080` by default. Start the Compose stack first so that gateway is available. Set `MY_CONNECT_API_PROXY` to a different Laravel gateway URL before starting Next.js if your API runs elsewhere. The frontend alone cannot sign in, load workspaces, or place calls.
 
 The migration service starts with an empty workforce. To rerun the isolated Phase 0 regression, explicitly set PHASE0_DEMO_SESSIONS=true in the local .env, recreate api and web, and run db:seed. Open /demo for the fixture workspace. Its stable identities and reserved phone strings are synthetic.
 

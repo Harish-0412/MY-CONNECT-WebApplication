@@ -73,6 +73,23 @@ async function enroll(page: Page) {
   return recoveryCode;
 }
 
+async function openWorkspaceSection(page: Page, label: string) {
+  await page.getByRole("navigation", { name: "Workspace", exact: true })
+    .getByRole("button", { name: "More workspace sections" }).click();
+  await page.getByRole("dialog", { name: "More workspace sections" })
+    .getByRole("link", { name: label }).click();
+}
+
+async function openEmployeePanel(page: Page) {
+  await page.getByRole("link", { name: "Organization structure" }).click();
+  await page.getByRole("link", { name: "Employee management" }).click();
+}
+
+async function openCallingWorkspace(page: Page) {
+  await page.getByRole("navigation", { name: "Workspace", exact: true })
+    .getByRole("link", { name: "Calling workspace" }).click();
+}
+
 async function send(request: APIRequestContext, base: string, url: string, data: unknown, method = "POST") {
   await request.get("/sanctum/csrf-cookie");
   const token = (await request.storageState()).cookies.find((item) => item.name === "XSRF-TOKEN");
@@ -119,7 +136,7 @@ test("T1-02 and T1-03 manage a new organization through its role workspace", asy
   await page.getByRole("button", { name: "Confirm removal" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("linked records");
   await page.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("link", { name: "Employee management" }).click();
+  await openEmployeePanel(page);
   await page.getByRole("button", { name: "Invite employee" }).click();
   await page.getByLabel("Role", { exact: true }).selectOption("employee");
   await page.getByLabel("Branch", { exact: true }).selectOption({ label: "North service" });
@@ -131,7 +148,7 @@ test("T1-02 and T1-03 manage a new organization through its role workspace", asy
     await page.getByRole("button", { name: "Confirm removal" }).click();
     await expect(page.getByRole("button", { name: "Remove " + name })).toHaveCount(0);
   }
-  await page.getByRole("link", { name: "Privileged audit" }).click();
+  await openWorkspaceSection(page, "Privileged audit");
   await expect(page.getByText("branches.deleted")).toBeVisible();
 });
 
@@ -212,7 +229,7 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
     const outside = await managerContext.request.get("/api/v1/organization/branches/" + other.branch_id, { headers: { Referer: managerPage.url() } });
     expect(outside.status()).toBe(404);
     await expect(managerPage.getByRole("link", { name: "Administrators", exact: true })).toHaveCount(0);
-    await managerPage.getByRole("link", { name: "Employee management" }).click();
+    await openEmployeePanel(managerPage);
 
     const forbidden = await send(managerContext.request, baseURL!, "/api/v1/workforce/employees", {
       name: "Other branch " + run, email: replacement, role: "employee", branch_id: other.branch_id, team_id: other.team_id,
@@ -258,14 +275,14 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
       }, "PATCH");
       expect(updated.status()).toBe(200);
 
-      await managerPage.getByRole("link", { name: "CRM settings" }).click();
+      await openWorkspaceSection(managerPage, "CRM settings");
       await managerPage.getByRole("combobox", { name: "Catalog" }).selectOption("source");
       await managerPage.getByRole("button", { name: "Add entry" }).click();
       await managerPage.getByLabel("Label", { exact: true }).fill("Branch event");
       await managerPage.getByRole("button", { name: "Save entry" }).click();
       await expect(managerPage.getByRole("button", { name: "Edit Branch event" })).toBeVisible();
 
-      await managerPage.getByRole("link", { name: "Customer directory" }).click();
+      await openCallingWorkspace(managerPage);
       await managerPage.getByRole("link", { name: "New customer enquiry" }).click();
       await managerPage.getByLabel("Contact name").fill("Customer " + run);
       await managerPage.getByLabel("Phone country (two-letter code)").fill("US");
@@ -281,13 +298,13 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
       await managerPage.getByLabel("Timeline note").fill("Confirmed the visit");
       await managerPage.getByRole("button", { name: "Save note" }).click();
       await expect(managerPage.getByText("Confirmed the visit")).toBeVisible();
-      await employeePage.getByRole("link", { name: "Customer directory" }).click();
+      await openCallingWorkspace(employeePage);
       await employeePage.getByRole("link", { name: "Customer " + run }).click();
       await employeePage.getByRole("link", { name: "Service visit " + run }).click();
       await expect(employeePage.getByText("Confirmed the visit")).toBeVisible();
       await expect(employeePage.getByText("Branch event", { exact: true })).toBeVisible();
       await expect(employeePage.getByRole("button", { name: "Save note" })).toHaveCount(0);
-      await managerPage.getByRole("link", { name: "Employee management" }).click();
+      await openEmployeePanel(managerPage);
     });
 
     await managerPage.getByRole("button", { name: employeeName }).click();
@@ -476,7 +493,7 @@ test("T1-05 and T1-06 revoke open streams and preserve an MFA-ready Super Admin 
     expect((await both.json()).data.map((admin: { status: string }) => admin.status)).toEqual(["ready", "ready"]);
     await primaryPage.getByRole("button", { name: "Refresh enrollment states" }).click();
     await expect(primaryPage.getByRole("row", { name: "Backup " + run })).toContainText("MFA ready");
-    await primaryPage.getByRole("link", { name: "Privileged audit" }).click();
+    await openWorkspaceSection(primaryPage, "Privileged audit");
     await expect(primaryPage.getByText("Provide an independent administrator recovery path")).toBeVisible();
 
     const inviteWorker = await send(primary.request, base, workforce + "employees", {

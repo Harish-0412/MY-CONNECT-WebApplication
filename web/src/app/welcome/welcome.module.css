@@ -77,6 +77,28 @@
   line-height: 1.55;
 }
 .intro { max-width: 42ch; margin: 1.8rem auto 1.5rem; color: #496054; }
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .85rem;
+}
+.secondaryCta {
+  display: inline-flex;
+  align-items: center;
+  border: 1.5px solid var(--forest);
+  border-radius: 3rem;
+  padding: .92rem 1.35rem;
+  color: var(--forest);
+  text-decoration: none;
+  font-weight: 650;
+  transition: background-color .2s, color .2s;
+}
+.secondaryCta:is(:hover, :focus-visible) {
+  background: var(--forest);
+  color: white;
+}
 .cta {
   position: relative;
   display: inline-flex;
@@ -199,7 +221,29 @@
 .access details[open] p { animation: unfold .3s ease-out; }
 @keyframes unfold { from { opacity: .15; transform: translateY(-5px); } }
 .footer { gap: 2rem; padding-block: clamp(3rem, 7vw, 7rem); color: var(--cream); background: var(--forest); }
-.footer .cta { background: var(--cream); color: var(--forest); }
+.footer .heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .85rem;
+}
+.secondaryCta {
+  display: inline-flex;
+  align-items: center;
+  border: 1.5px solid var(--forest);
+  border-radius: 3rem;
+  padding: .92rem 1.35rem;
+  color: var(--forest);
+  text-decoration: none;
+  font-weight: 650;
+  transition: background-color .2s, color .2s;
+}
+.secondaryCta:is(:hover, :focus-visible) {
+  background: var(--forest);
+  color: white;
+}
+.cta { background: var(--cream); color: var(--forest); }
 @media (max-width: 760px) {
   .productGrid, .access { grid-template-columns: 1fr; }
   .scopeMap { height: clamp(12rem, 48vw, 20rem); }
@@ -241,7 +285,29 @@
   background-image: repeating-radial-gradient(ellipse at 90% 120%, transparent 0 32px, #45614325 33px 34px, transparent 35px 51px);
 }
 .tour h2 { position: relative; font-size: clamp(3rem, 5.8vw, 7.5rem); margin-bottom: 1.7rem; }
-.tour .cta { border: 0; }
+.tour .heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .85rem;
+}
+.secondaryCta {
+  display: inline-flex;
+  align-items: center;
+  border: 1.5px solid var(--forest);
+  border-radius: 3rem;
+  padding: .92rem 1.35rem;
+  color: var(--forest);
+  text-decoration: none;
+  font-weight: 650;
+  transition: background-color .2s, color .2s;
+}
+.secondaryCta:is(:hover, :focus-visible) {
+  background: var(--forest);
+  color: white;
+}
+.cta { border: 0; }
 .tiles { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .tiles i {
   position: absolute; opacity: 0; width: 7rem; height: 4rem; padding: .6rem;

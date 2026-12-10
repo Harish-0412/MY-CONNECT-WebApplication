@@ -24,7 +24,18 @@ final class InvitationService
             'expires_at' => now('UTC')->addMinutes(config('identity.invitation_minutes')),
             'accepted_at' => null,
         ]], ['employee_id']);
-        $user->notify(new AccountLink($token, invitation: true));
+        $organization = DB::table('organizations')->where('id', $employee->organization_id)->value('name');
+        $branch = $employee->branch_id
+            ? DB::table('branches')->where('id', $employee->branch_id)->value('name') : null;
+        $team = $employee->team_id
+            ? DB::table('teams')->where('id', $employee->team_id)->value('name') : null;
+        $user->notify(new AccountLink($token, invitation: true, assignment: [
+            'employee_id' => $employee->id,
+            'role' => $employee->role,
+            'organization' => $organization,
+            'branch' => $branch,
+            'team' => $team,
+        ]));
 
         return $token;
     }

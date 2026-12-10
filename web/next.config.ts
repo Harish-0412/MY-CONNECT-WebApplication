@@ -6,9 +6,11 @@ const pagesBasePath = process.env.PAGES_BASE_PATH ?? "/MY-CONNECT-WebApplication
 
 // Local development without the Compose gateway: forward the same-origin API
 // paths that Caddy serves in containers to a directly running Laravel API.
-const apiProxy = process.env.MY_CONNECT_API_PROXY;
+const apiProxy = process.env.MY_CONNECT_API_PROXY
+  ?? (process.env.NODE_ENV === "development" ? "http://127.0.0.1:8080" : undefined);
 
 const config: NextConfig = {
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
   output: pagesPreview ? "export" : "standalone",
   ...(apiProxy ? {
     async rewrites() {

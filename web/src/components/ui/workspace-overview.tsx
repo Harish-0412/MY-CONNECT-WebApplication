@@ -9,6 +9,7 @@ import { firebaseAuth, onboardingDocument, priorities, type WorkspacePriority } 
 import { roleLabels } from "../../lib/workspace-labels";
 import { DashboardLink, easeOut } from "./workspace-dashboard";
 import OnboardingTracker from "./onboarding-tracker";
+import Link from "../app-link";
 import styles from "./workspace-dashboard.module.css";
 
 const views = [
@@ -28,6 +29,7 @@ export default function WorkspaceOverview({ session, revision, onSessionExpired 
   onSessionExpired: () => void;
 }) {
   const [selectedView, setView] = useState<View>();
+  const [guideClosed, setGuideClosed] = useState(() => guideWasClosed(session.firebase_uid));
   const [priority, setPriority] = useState<WorkspacePriority>("summary");
   const [data, setData] = useState<WorkspaceDashboard | null>(null);
   const [failed, setFailed] = useState(false);
@@ -78,26 +80,32 @@ export default function WorkspaceOverview({ session, revision, onSessionExpired 
   const hasTeammate = !!data && (data.people.active > 1 || data.people.invited > 0);
   const newEnquiry = { href: "#customers/new", label: data?.enquiries.total ? "New enquiry" : "Create your first enquiry" };
   const primary = !hasBranch && data?.structure && session.permissions.includes("branches.manage")
-    ? { href: "#organization", label: "Create a branch" }
+    ? { href: "/organization", label: "Create a branch" }
     : priority === "people" && session.permissions.includes("workforce.manage")
-      ? (hasTeam ? { href: "#workforce", label: "Invite a teammate" } : { href: "#organization", label: "Create your first team" })
+      ? (hasTeam ? { href: "/organization#workforce", label: "Invite a teammate" } : { href: "/organization", label: "Create your first team" })
       : newEnquiry;
+
+  function closeGuide() {
+    setGuideClosed(true);
+    if (session.firebase_uid) window.localStorage.setItem(dismissedKey(session.firebase_uid), "1");
+  }
 
   return (
     <div className={styles.overview}>
-      {data?.structure && !failed && session.role === "super_admin" && session.firebase_uid && <OnboardingTracker
+      {data?.structure && !failed && !guideClosed && session.role === "super_admin" && session.firebase_uid && <OnboardingTracker
+          onClose={closeGuide}
           preferred={priority === "people" ? (hasTeam ? "invite" : "team") : priority === "enquiries" ? "enquiry" : undefined}
           steps={[
             { id: "workspace", title: "Create your workspace", done: hasBranch, description: "Set your workspace name, business time zone and first branch.",
-              href: "#organization", action: "Create a branch" },
+              href: "/organization", action: "Create a branch" },
             { id: "team", title: "Create a team", done: hasTeam, description: "Group staff in a team within your branch.",
-              href: "#organization", action: "Open organization structure" },
+              href: "/organization", action: "Open organization structure" },
             { id: "invite", title: "Invite a teammate", done: hasTeammate, description: hasTeam ? "Send someone an invitation to join your workspace."
-              : "Create a team before inviting staff to it.", href: hasTeam ? "#workforce" : "#organization",
+              : "Create a team before inviting staff to it.", href: hasTeam ? "/organization#workforce" : "/organization",
               action: hasTeam ? "Open employee management" : "Create a team" },
             { id: "enquiry", title: "Open your first enquiry", done: data.enquiries.total > 0,
               description: "Add a contact and record what they want your team to help with.",
-              href: hasBranch ? "#customers/new" : "#organization", action: hasBranch ? "New enquiry" : "Create a branch" },
+              href: hasBranch ? "#customers/new" : "/organization", action: hasBranch ? "New enquiry" : "Create a branch" },
           ]} />}
       <div className={styles.toolbar}>
         <LayoutGroup id={id}>
@@ -113,8 +121,8 @@ export default function WorkspaceOverview({ session, revision, onSessionExpired 
         </LayoutGroup>
         {data && <p className={styles.timezone}><CalendarDays size={15} aria-hidden="true" />{data.timezone.replaceAll("_", " ")}</p>}
         <div className={styles.actions}>
-          <a href="#directory" className={styles.secondaryAction}><Users size={16} aria-hidden="true" />View directory</a>
-          {session.permissions.includes("crm.intake") && <a href={primary.href} className={styles.primaryAction}><Plus size={16} aria-hidden="true" />{primary.label}</a>}
+          <Link href="/organization#directory" className={styles.secondaryAction}><Users size={16} aria-hidden="true" />View directory</Link>
+          {session.permissions.includes("crm.intake") && <Link href={primary.href} className={styles.primaryAction}><Plus size={16} aria-hidden="true" />{primary.label}</Link>}
         </div>
       </div>
       <div id={id + "-panel"} role="tabpanel" aria-labelledby={`${id}-${view}`} tabIndex={0} className={styles.overviewPanel}>
@@ -123,7 +131,7 @@ export default function WorkspaceOverview({ session, revision, onSessionExpired 
         {!data && !failed && <div className={styles.loadNotice} role="status">Loading dashboard figures…</div>}
         {data && !failed && (
           <motion.div key={view} initial={reduced ? false : "hidden"} animate="shown" variants={{ hidden: {}, shown: { transition: { staggerChildren: reduced ? 0 : 0.045 } } }} className={styles.panels}>
-            {view === "summary" && <MetricCards data={data} />}
+            {view === "summary" && <MetricCards data={data} role={session.role} />}
             <div className={styles.featureGrid} data-view={view}>
               {view !== "enquiries" && <ActiveAccounts people={data.people} />}
               {view !== "people" && <EnquiryChart activity={data.enquiries.activity} />}
@@ -138,6 +146,15 @@ export default function WorkspaceOverview({ session, revision, onSessionExpired 
       </div>
     </div>
   );
+}
+
+function guideWasClosed(uid: string | null | undefined) {
+  if (!uid) return false;
+  try { return window.localStorage.getItem(dismissedKey(uid)) === "1"; } catch { return false; }
+}
+
+function dismissedKey(uid: string) {
+  return `my-connect:getting-started-dismissed:${uid}`;
 }
 
 function nextIndex(key: string, index: number, length: number) {
@@ -166,15 +183,23 @@ function Count({ value }: { value: number }) {
   return <><span className="visually-hidden">{number.format(value)}</span><motion.span aria-hidden="true">{output}</motion.span></>;
 }
 
-function MetricCards({ data }: { data: WorkspaceDashboard }) {
+const scopeWords: Record<EmployeeSession["role"], { people: string; contacts: string; enquiries: string; structure: string }> = {
+  super_admin: { people: "People across workspace", contacts: "Customer contacts", enquiries: "Total enquiries", structure: "Organization structure" },
+  branch_admin: { people: "People in branch", contacts: "Contacts in branch", enquiries: "Enquiries in branch", structure: "Teams in branch" },
+  team_leader: { people: "People in team", contacts: "Contacts in team", enquiries: "Enquiries in team", structure: "Teams in scope" },
+  employee: { people: "Workspace people", contacts: "Customer contacts", enquiries: "Total enquiries", structure: "Teams in scope" },
+};
+
+function MetricCards({ data, role }: { data: WorkspaceDashboard; role: EmployeeSession["role"] }) {
+  const words = scopeWords[role] ?? scopeWords.super_admin;
   const metrics = [
-    { title: "People in scope", value: data.people.total, detail: `${number.format(data.people.active)} active accounts`, icon: Users, href: "#directory", link: "Browse people" },
-    { title: "Customer contacts", value: data.enquiries.contacts, detail: "With visible enquiries", icon: Contact, href: "#customers", link: "Browse contacts" },
-    { title: "Total enquiries", value: data.enquiries.total, detail: "Across your workspace scope", icon: Layers3, href: "#customers", link: "Open CRM" },
+    { title: words.people, value: data.people.total, detail: `${number.format(data.people.active)} active accounts`, icon: Users, href: "/organization#directory", link: "Browse people" },
+    { title: words.contacts, value: data.enquiries.contacts, detail: "With visible enquiries", icon: Contact, href: "#customers", link: "Browse contacts" },
+    { title: words.enquiries, value: data.enquiries.total, detail: role === "super_admin" ? "Across your workspace" : "In your assigned scope", icon: Layers3, href: "#customers", link: "Open CRM" },
   ];
-  if (data.structure) metrics.push({ title: "Teams in scope", value: data.structure.teams,
+  if (data.structure) metrics.push({ title: words.structure, value: data.structure.teams,
     detail: `${number.format(data.structure.branches)} branches · ${number.format(data.structure.departments)} departments`,
-    icon: Layers3, href: "#organization", link: "View structure" });
+    icon: Layers3, href: "/organization", link: "View structure" });
 
   return <section aria-label="Key figures" className={styles.metrics}>
     {metrics.map(({ title, value, detail, icon: Icon, href, link }, index) => (
@@ -218,7 +243,7 @@ function ActiveAccounts({ people }: { people: WorkspaceDashboard["people"] }) {
       <div><dt>Invited</dt><dd>{number.format(people.invited)}</dd></div>
       <div><dt>Offboarded</dt><dd>{number.format(people.offboarded)}</dd></div>
     </dl>
-    <DashboardLink href="#directory">View people</DashboardLink>
+    <DashboardLink href="/organization#directory">View people</DashboardLink>
   </motion.section>;
 }
 

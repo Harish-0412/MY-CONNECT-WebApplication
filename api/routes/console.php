@@ -2,6 +2,11 @@
 
 use App\Crm\ContactPhones;
 use App\Jobs\InfrastructureProbe;
+use App\Jobs\DeliverDueSchedules;
+use App\Jobs\ProcessEscalations;
+use App\Jobs\ProcessNotificationRetries;
+use App\Jobs\ReconcileStaleCalls;
+use App\Telephony\CallLifecycleService;
 use App\Telephony\FakeProvider;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -19,6 +24,19 @@ Artisan::command('crm:reindex-phones {organization}', function (ContactPhones $p
 
 Schedule::call(fn () => Cache::put('phase0:scheduler', now()->toIso8601String(), now()->addMinutes(3)))
     ->name('phase0-scheduler-heartbeat')->everyMinute();
+
+Schedule::job(new ReconcileStaleCalls())->name('telephony-reconcile-stale-calls')->everyMinute();
+
+Artisan::command('telephony:reconcile {--limit=50}', function (CallLifecycleService $lifecycle): int {
+    $result = $lifecycle->reconcileStaleCalls((int) $this->option('limit'));
+    $this->info("Checked {$result['checked']}, reconciled {$result['reconciled']}, uncertain {$result['uncertain']}.");
+
+    return 0;
+})->purpose('Reconcile stale non-terminal call sessions with the active telephony provider');
+
+Schedule::job(new ProcessNotificationRetries)->name('notifications-retry')->everyMinute();
+Schedule::job(new DeliverDueSchedules)->name('schedules-deliver')->everyMinute()->withoutOverlapping();
+Schedule::job(new ProcessEscalations)->name('notifications-escalate')->everyFiveMinutes();
 
 Artisan::command('phase0:check', function (): int {
     DB::select('select 1');

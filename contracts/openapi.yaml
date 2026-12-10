@@ -42,10 +42,12 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [demo_sessions, workforce_stream]
+                    required: [demo_sessions, workforce_stream, telephony_provider, telephony_simulation]
                     properties:
                       demo_sessions: { type: boolean }
                       workforce_stream: { type: boolean }
+                      telephony_provider: { type: string }
+                      telephony_simulation: { type: boolean }
   /api/v1/demo/session:
     post:
       operationId: openDemoSession
@@ -1342,6 +1344,426 @@ paths:
                   data: { type: array, items: { $ref: '#/components/schemas/PrivilegedAuditEntry' } }
                   meta: { $ref: '#/components/schemas/Pagination' }
         '403': { $ref: '#/components/responses/Error' }
+  /api/v1/telephony/calls:
+    get:
+      operationId: listCalls
+      summary: List scoped call sessions
+      parameters:
+        - name: state
+          in: query
+          schema: { type: string, enum: [requested, ringing, connected, terminal] }
+        - name: direction
+          in: query
+          schema: { type: string, enum: [outbound, inbound] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000000, default: 1 }
+      responses:
+        '200':
+          description: Scoped call sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CallSession' } }
+                  meta:
+                    allOf:
+                      - $ref: '#/components/schemas/Pagination'
+                      - type: object
+                        required: [active_call_id, pending_dispositions]
+                        properties:
+                          active_call_id: { type: [string, 'null'] }
+                          pending_dispositions: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: initiateCall
+      summary: Initiate an outbound call session
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InitiateCallInput' }
+      responses:
+        '200':
+          description: Idempotent replay of an existing call session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, replayed]
+                properties:
+                  data: { $ref: '#/components/schemas/CallSessionDetail' }
+                  replayed: { type: boolean }
+        '201':
+          description: Call session created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, replayed]
+                properties:
+                  data: { $ref: '#/components/schemas/CallSessionDetail' }
+                  replayed: { type: boolean }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/telephony/calls/{id}:
+    get:
+      operationId: showCall
+      summary: Read one scoped call session and its legs
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Call session detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CallSessionDetail' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteCall
+      summary: Delete an unaccepted or local failed call attempt
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204': { description: Unaccepted call session deleted }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/telephony/calls/{id}/abort:
+    post:
+      operationId: abortCall
+      summary: Abort a pre-connected requested or ringing call and release reservations
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Aborted call session detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CallSessionDetail' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/telephony/calls/{id}/events:
+    post:
+      operationId: simulateCallEvent
+      summary: Submit a synthetic provider event for local or fake-provider verification
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SimulateCallEventInput' }
+      responses:
+        '200':
+          description: Event ingested and applied
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, ingest]
+                properties:
+                  data: { $ref: '#/components/schemas/CallSessionDetail' }
+                  ingest:
+                    type: object
+                    required: [status, inbox_id, event_type]
+                    properties:
+                      status: { type: string }
+                      inbox_id: { type: [string, 'null'] }
+                      event_type: { type: string }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/telephony/admission-context:
+    get:
+      operationId: telephonyAdmissionContext
+      summary: Read outbound admission status, quotas, and active call/disposition guards
+      responses:
+        '200':
+          description: Admission context
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/AdmissionContext' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/telephony/endpoint:
+    put:
+      operationId: updateTelephonyEndpoint
+      summary: Configure or update the signed-in employee's approved calling endpoint
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint]
+              properties:
+                endpoint: { type: string, maxLength: 32 }
+                country: { type: [string, 'null'], minLength: 2, maxLength: 2 }
+      responses:
+        '200':
+          description: Updated admission context
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/AdmissionContext' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/telephony/calls/{id}/disposition:
+    post:
+      operationId: resolveCallDisposition
+      summary: Save the required disposition outcome for a terminal call
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResolveDispositionInput' }
+      responses:
+        '200':
+          description: Updated call session detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, replayed]
+                properties:
+                  data: { $ref: '#/components/schemas/CallSessionDetail' }
+                  replayed: { type: boolean }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/telephony/dispositions/pending:
+    get:
+      operationId: listPendingDispositions
+      summary: List pending, supervisor-queued, or completed call dispositions in scope
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, supervisor_queue, completed] }
+        - name: include_completed
+          in: query
+          schema: { type: boolean }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000000, default: 1 }
+      responses:
+        '200':
+          description: Scoped disposition items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CallDispositionItem' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/telephony/dispositions/{id}/correct:
+    post:
+      operationId: correctCallDisposition
+      summary: Append a supervisor correction to a completed disposition while preserving original attribution
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CorrectDispositionInput' }
+      responses:
+        '200':
+          description: Updated call session detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/CallSessionDetail' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/telephony/tasks:
+    get:
+      operationId: listTelephonyTasks
+      summary: List scoped callback and follow-up tasks
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [open, completed, cancelled, escalated] }
+        - name: kind
+          in: query
+          schema: { type: string, enum: [follow_up, missed_call_callback] }
+        - name: overdue
+          in: query
+          schema: { type: boolean }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000000, default: 1 }
+      responses:
+        '200':
+          description: Scoped tasks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/TelephonyTask' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/telephony/tasks/{id}:
+    patch:
+      operationId: updateTelephonyTask
+      summary: Complete, reschedule, reassign, escalate, or cancel a task
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [open, completed, cancelled, escalated] }
+                due_at: { type: string, format: date-time }
+                assigned_employee_id: { type: [string, 'null'], maxLength: 48 }
+                notes: { type: [string, 'null'], maxLength: 2000 }
+      responses:
+        '200':
+          description: Updated task
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/TelephonyTask' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/telephony/tasks/{id}/call:
+    post:
+      operationId: placeTaskCallback
+      summary: Place an outbound callback linked to a task
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id]
+              properties:
+                request_id: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Idempotent replay of callback call
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, replayed]
+                properties:
+                  data: { $ref: '#/components/schemas/CallSessionDetail' }
+                  replayed: { type: boolean }
+        '201':
+          description: Callback call initiated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, replayed]
+                properties:
+                  data: { $ref: '#/components/schemas/CallSessionDetail' }
+                  replayed: { type: boolean }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/telephony/inbox:
+    get:
+      operationId: listTelephonyInbox
+      summary: List provider event inbox rows for operational review
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000000, default: 1 }
+      responses:
+        '200':
+          description: Provider event inbox entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ProviderInboxItem' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/telephony/reconcile:
+    post:
+      operationId: reconcileTelephonyCalls
+      summary: Reconcile stale non-terminal call sessions with the active provider
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      responses:
+        '200':
+          description: Reconciliation summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [checked, reconciled, uncertain]
+                    properties:
+                      checked: { type: integer, minimum: 0 }
+                      reconciled: { type: integer, minimum: 0 }
+                      uncertain: { type: integer, minimum: 0 }
+        '403': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     sessionCookie:
@@ -1854,6 +2276,13 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
+        description: { type: [string, 'null'], maxLength: 500 }
+        location: { type: [string, 'null'], maxLength: 150 }
+        leader_email: { type: [string, 'null'], format: email, maxLength: 254 }
+        member_capacity: { type: [integer, 'null'], minimum: 0, maximum: 10000 }
+        member_count: { type: integer, description: Active people in this item }
+        department_count: { type: integer }
+        team_count: { type: integer }
         revision: { type: integer }
         branch_id: { type: string }
         department_id: { type: [string, 'null'] }
@@ -1876,6 +2305,10 @@ components:
       required: [name, reason]
       properties:
         name: { type: string, minLength: 1, maxLength: 150 }
+        description: { type: [string, 'null'], maxLength: 500 }
+        location: { type: [string, 'null'], maxLength: 150, description: Branches only }
+        leader_email: { type: [string, 'null'], format: email, maxLength: 254 }
+        member_capacity: { type: [integer, 'null'], minimum: 0, maximum: 10000, description: Branches and teams only }
         reason: { type: string, minLength: 1, maxLength: 500 }
     OrganizationSettings:
       allOf:
@@ -2038,7 +2471,7 @@ components:
             team_name: { type: [string, 'null'] }
         permissions:
           type: array
-          items: { type: string, enum: [workspace.read, directory.read, structure.read, organization.manage, branches.manage, teams.manage, workforce.manage, governance.manage, governance.audit.read, crm.read, crm.intake, crm.import, crm.assign, privacy.read, privacy.manage] }
+          items: { type: string, enum: [workspace.read, directory.read, structure.read, organization.manage, branches.manage, teams.manage, workforce.manage, governance.manage, governance.audit.read, crm.read, crm.intake, crm.import, crm.assign, privacy.read, privacy.manage, notification.read, notification.manage, schedule.read, schedule.manage, workflow.override, telephony.read, telephony.call, telephony.manual_dial, telephony.dispositions.resolve, telephony.tasks.manage] }
     WorkspaceDashboard:
       type: object
       required: [timezone, people, structure, enquiries]
@@ -2146,3 +2579,212 @@ components:
           enum: [initiated, ringing, answered, terminal, missed, transferred, recording_ready]
         occurred_at: { type: string, format: date-time }
         duration_seconds: { type: integer, minimum: 0 }
+    InitiateCallInput:
+      type: object
+      required: [request_id]
+      properties:
+        request_id: { type: string, format: uuid }
+        lead_id: { type: [string, 'null'], maxLength: 48 }
+        destination: { type: [string, 'null'], maxLength: 32 }
+        country: { type: [string, 'null'], minLength: 2, maxLength: 2 }
+        purpose: { type: string, enum: [lead_follow_up, manual, callback] }
+    SimulateCallEventInput:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [initiated, ringing, answered, transferred, terminal, missed, recording_ready] }
+        event_id: { type: [string, 'null'], maxLength: 160 }
+        terminal_outcome: { type: [string, 'null'], enum: [completed, busy, no_answer, failed, missed, cancelled] }
+        duration_seconds: { type: [integer, 'null'], minimum: 0, maximum: 86400 }
+    CallDispositionSummary:
+      type: object
+      required: [id, status, technical_outcome]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [pending, completed, supervisor_queue] }
+        technical_outcome: { type: string }
+    CallLeg:
+      type: object
+      required: [id, role, transfer_order, state, disposition_candidate]
+      properties:
+        id: { type: string }
+        role: { type: string }
+        provider_leg_id: { type: [string, 'null'] }
+        employee_id: { type: [string, 'null'] }
+        employee_name: { type: [string, 'null'] }
+        endpoint_masked: { type: [string, 'null'] }
+        transfer_order: { type: integer }
+        state: { type: string, enum: [requested, ringing, connected, terminal] }
+        terminal_outcome: { type: [string, 'null'] }
+        disposition_candidate: { type: boolean }
+        started_at: { type: [string, 'null'], format: date-time }
+        ringing_at: { type: [string, 'null'], format: date-time }
+        connected_at: { type: [string, 'null'], format: date-time }
+        ended_at: { type: [string, 'null'], format: date-time }
+        duration_seconds: { type: [integer, 'null'] }
+    CallSession:
+      type: object
+      required: [id, request_id, direction, purpose, provider, state, reconcile_attempts, requested_at]
+      properties:
+        id: { type: string }
+        request_id: { type: string }
+        direction: { type: string, enum: [outbound, inbound] }
+        purpose: { type: string }
+        provider: { type: string }
+        provider_call_id: { type: [string, 'null'] }
+        public_identity: { type: [string, 'null'] }
+        destination_masked: { type: [string, 'null'] }
+        state: { type: string, enum: [requested, ringing, connected, terminal] }
+        terminal_outcome: { type: [string, 'null'] }
+        provider_status: { type: [string, 'null'] }
+        branch_id: { type: [string, 'null'] }
+        branch_name: { type: [string, 'null'] }
+        team_id: { type: [string, 'null'] }
+        team_name: { type: [string, 'null'] }
+        employee_id: { type: [string, 'null'] }
+        employee_name: { type: [string, 'null'] }
+        lead_id: { type: [string, 'null'] }
+        lead_title: { type: [string, 'null'] }
+        contact_id: { type: [string, 'null'] }
+        contact_name: { type: [string, 'null'] }
+        duration_seconds: { type: [integer, 'null'] }
+        customer_duration_seconds: { type: [integer, 'null'] }
+        reconcile_attempts: { type: integer }
+        requested_at: { type: string, format: date-time }
+        ringing_at: { type: [string, 'null'], format: date-time }
+        connected_at: { type: [string, 'null'], format: date-time }
+        ended_at: { type: [string, 'null'], format: date-time }
+        disposition: { anyOf: [{ $ref: '#/components/schemas/CallDispositionSummary' }, { type: 'null' }] }
+        dispatch_error: { type: [string, 'null'] }
+    CallSessionDetail:
+      allOf:
+        - $ref: '#/components/schemas/CallSession'
+        - type: object
+          required: [legs]
+          properties:
+            legs: { type: array, items: { $ref: '#/components/schemas/CallLeg' } }
+    ProviderInboxItem:
+      type: object
+      required: [id, provider, event_key, event_type, processing_status, attempts, received_at]
+      properties:
+        id: { type: string }
+        provider: { type: string }
+        event_key: { type: string }
+        provider_call_id: { type: [string, 'null'] }
+        request_id: { type: [string, 'null'] }
+        event_type: { type: string }
+        processing_status: { type: string }
+        attempts: { type: integer }
+        last_error: { type: [string, 'null'] }
+        occurred_at: { type: [string, 'null'], format: date-time }
+        received_at: { type: string, format: date-time }
+        processed_at: { type: [string, 'null'], format: date-time }
+    AdmissionContext:
+      type: object
+      required: [timezone, endpoint_configured, endpoint_masked, endpoint_is_caller_id, manual_dial_allowed, active_call_id, pending_dispositions, employee_daily_used, employee_daily_limit, account_active_outbound, account_outbound_capacity, reserved_inbound_headroom]
+      properties:
+        timezone: { type: string }
+        endpoint_configured: { type: boolean }
+        endpoint_masked: { type: [string, 'null'] }
+        endpoint_is_caller_id: { type: boolean }
+        manual_dial_allowed: { type: boolean }
+        active_call_id: { type: [string, 'null'] }
+        pending_dispositions: { type: integer }
+        employee_daily_used: { type: integer }
+        employee_daily_limit: { type: integer }
+        account_active_outbound: { type: integer }
+        account_outbound_capacity: { type: integer }
+        reserved_inbound_headroom: { type: integer }
+    ResolveDispositionInput:
+      type: object
+      properties:
+        request_id: { type: [string, 'null'], format: uuid }
+        one_tap: { type: boolean }
+        catalog_item_id: { type: [string, 'null'] }
+        outcome_label: { type: [string, 'null'], maxLength: 120 }
+        notes: { type: [string, 'null'], maxLength: 2000 }
+        reason: { type: [string, 'null'], maxLength: 500 }
+        stage_id: { type: [string, 'null'] }
+        follow_up_at: { type: [string, 'null'], format: date-time }
+        follow_up_title: { type: [string, 'null'], maxLength: 180 }
+        create_retry_task: { type: boolean }
+    CorrectDispositionInput:
+      type: object
+      required: [reason]
+      properties:
+        request_id: { type: [string, 'null'], format: uuid }
+        catalog_item_id: { type: [string, 'null'] }
+        outcome_label: { type: [string, 'null'], maxLength: 120 }
+        notes: { type: [string, 'null'], maxLength: 2000 }
+        reason: { type: string, minLength: 3, maxLength: 500 }
+    CallDispositionEvent:
+      type: object
+      required: [id, kind, actor_employee_id, actor_role, occurred_at]
+      properties:
+        id: { type: string }
+        kind: { type: string }
+        actor_employee_id: { type: string }
+        actor_name: { type: [string, 'null'] }
+        actor_role: { type: string }
+        outcome_label: { type: [string, 'null'] }
+        notes: { type: [string, 'null'] }
+        reason: { type: [string, 'null'] }
+        occurred_at: { type: string, format: date-time }
+    CallDispositionItem:
+      type: object
+      required: [id, call_session_id, status, technical_outcome, one_tap_eligible, is_one_tap, created_at, events]
+      properties:
+        id: { type: string }
+        call_session_id: { type: string }
+        status: { type: string, enum: [pending, supervisor_queue, completed] }
+        technical_outcome: { type: string }
+        one_tap_eligible: { type: boolean }
+        is_one_tap: { type: boolean }
+        outcome_label: { type: [string, 'null'] }
+        catalog_item_id: { type: [string, 'null'] }
+        catalog_revision: { type: [integer, 'null'] }
+        notes: { type: [string, 'null'] }
+        resolution_reason: { type: [string, 'null'] }
+        direction: { type: string }
+        destination_masked: { type: [string, 'null'] }
+        duration_seconds: { type: [integer, 'null'] }
+        lead_id: { type: [string, 'null'] }
+        lead_title: { type: [string, 'null'] }
+        contact_name: { type: [string, 'null'] }
+        branch_id: { type: [string, 'null'] }
+        branch_name: { type: [string, 'null'] }
+        team_id: { type: [string, 'null'] }
+        team_name: { type: [string, 'null'] }
+        accountable_employee_id: { type: [string, 'null'] }
+        accountable_employee_name: { type: [string, 'null'] }
+        resolved_by_employee_id: { type: [string, 'null'] }
+        resolved_by_name: { type: [string, 'null'] }
+        follow_up_task_id: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        resolved_at: { type: [string, 'null'], format: date-time }
+        events: { type: array, items: { $ref: '#/components/schemas/CallDispositionEvent' } }
+    TelephonyTask:
+      type: object
+      required: [id, kind, title, status, attempts, is_overdue, due_at]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [follow_up, missed_call_callback] }
+        title: { type: string }
+        status: { type: string, enum: [open, completed, cancelled, escalated] }
+        attempts: { type: integer }
+        is_overdue: { type: boolean }
+        due_at: { type: string, format: date-time }
+        sla_due_at: { type: [string, 'null'], format: date-time }
+        completed_at: { type: [string, 'null'], format: date-time }
+        notes: { type: [string, 'null'] }
+        branch_id: { type: [string, 'null'] }
+        branch_name: { type: [string, 'null'] }
+        team_id: { type: [string, 'null'] }
+        team_name: { type: [string, 'null'] }
+        assigned_employee_id: { type: [string, 'null'] }
+        assigned_employee_name: { type: [string, 'null'] }
+        lead_id: { type: [string, 'null'] }
+        lead_title: { type: [string, 'null'] }
+        contact_id: { type: [string, 'null'] }
+        contact_name: { type: [string, 'null'] }
+        call_session_id: { type: [string, 'null'] }

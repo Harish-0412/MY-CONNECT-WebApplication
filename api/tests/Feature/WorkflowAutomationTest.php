@@ -2,10 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ProcessNotificationRetries;
 use App\Models\User;
 use App\Workflow\EscalationEngine;
+use App\Workflow\LegacyScheduleBackfill;
 use App\Workflow\RetryPolicy;
 use App\Workflow\ScheduleService;
+use App\Workflow\Tier4Proof;
+use App\Workflow\WorkerStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -156,7 +160,7 @@ final class WorkflowAutomationTest extends TestCase
         $this->getJson("/api/v1/schedules/{$created['id']}")->assertOk()
             ->assertJsonPath('data.id', $created['id']);
         $this->getJson('/api/v1/schedules/calendar')->assertOk()
-            ->assertJsonPath('data.0.id', $created['id']);
+            ->assertJsonPath('data.0.schedule_id', $created['id']);
         $this->getJson('/api/v1/schedules/upcoming?hours=48')->assertOk()
             ->assertJsonPath('data.0.id', $created['id']);
 
@@ -255,6 +259,210 @@ final class WorkflowAutomationTest extends TestCase
         $this->assertSame(0, $service->deliverDue());
         $this->assertSame('paused', DB::table('reminder_schedules')->where('schedule_key', $second['id'])->value('status'));
         $this->assertSame(0, DB::table('notifications')->where('related_id', $second['id'])->count());
+    }
+
+    public function test_month_end_recurrence_keeps_original_day(): void
+    {
+        $this->signIn('mira');
+        $schedule = $this->postJson('/api/v1/schedules', [
+            'title' => 'Month end', 'recipient_employee_id' => 'neha', 'schedule_type' => 'monthly',
+            'starts_at' => '2025-01-31T04:00:00Z', 'notification_category' => 'crm',
+            'notification_template' => ['title' => 'Review', 'body' => 'Review monthly work.'],
+            'retry_policy' => ['max_attempts' => 0, 'backoff_type' => 'fixed', 'initial_delay_seconds' => 60],
+        ])->assertCreated()->json('data');
+        $service = app(ScheduleService::class);
+        $this->assertSame(1, $service->deliverDue());
+        $this->assertSame('2025-02-28 04:00:00', DB::table('reminder_schedules')->where('schedule_key', $schedule['id'])->value('next_run_at'));
+        $this->assertSame(1, $service->deliverDue());
+        $this->assertSame('2025-03-31 04:00:00', DB::table('reminder_schedules')->where('schedule_key', $schedule['id'])->value('next_run_at'));
+    }
+
+    public function test_calendar_expands_occurrences_and_matches_inbox_delivery(): void
+    {
+        $this->signIn('mira');
+        $schedule = $this->postJson('/api/v1/schedules', [
+            'title' => 'Monthly review', 'recipient_employee_id' => 'neha', 'schedule_type' => 'monthly',
+            'starts_at' => '2026-01-31T04:00:00Z', 'notification_category' => 'crm',
+            'notification_template' => ['title' => 'Review', 'body' => 'Review monthly work.'],
+            'retry_policy' => ['max_attempts' => 1, 'backoff_type' => 'fixed', 'initial_delay_seconds' => 60],
+        ])->assertCreated()->json('data.id');
+        $calendar = $this->getJson('/api/v1/schedules/calendar?start=2026-01-01T00:00:00Z&end=2026-03-01T00:00:00Z')
+            ->assertOk()->json('data');
+        $this->assertCount(2, $calendar);
+        $this->assertSame([$schedule, $schedule], array_column($calendar, 'schedule_id'));
+        $this->assertSame(['2026-01-31T04:00:00+00:00', '2026-02-28T04:00:00+00:00'], array_column($calendar, 'start'));
+        $this->assertSame(['planned', 'planned'], array_column(array_column($calendar, 'resource'), 'delivery'));
+        app(ScheduleService::class)->deliverDue($schedule);
+        $calendar = $this->getJson('/api/v1/schedules/calendar?start=2026-01-01T00:00:00Z&end=2026-03-01T00:00:00Z')
+            ->assertOk()->json('data');
+        $this->assertSame(['delivered', 'planned'], array_column(array_column($calendar, 'resource'), 'delivery'));
+        $this->getJson('/api/v1/schedules/calendar?start=2026-01-01T00:00:00Z&end=2026-05-01T00:00:00Z')
+            ->assertUnprocessable();
+    }
+
+    public function test_calendar_expansion_preserves_dst_wall_time(): void
+    {
+        DB::table('organizations')->where('id', $this->employee('neha')->organization_id)
+            ->update(['timezone' => 'America/New_York']);
+        $this->signIn('mira');
+        $this->postJson('/api/v1/schedules', [
+            'title' => 'Morning review', 'recipient_employee_id' => 'neha', 'schedule_type' => 'daily',
+            'starts_at' => '2025-03-08T14:30:00Z', 'notification_category' => 'crm',
+            'notification_template' => ['title' => 'Review', 'body' => 'Review morning work.'],
+            'retry_policy' => ['max_attempts' => 0, 'backoff_type' => 'fixed', 'initial_delay_seconds' => 60],
+        ])->assertCreated();
+        $events = $this->getJson('/api/v1/schedules/calendar?start=2025-03-08T00:00:00Z&end=2025-03-11T00:00:00Z')
+            ->assertOk()->json('data');
+        $this->assertSame(['2025-03-08T14:30:00+00:00', '2025-03-09T13:30:00+00:00',
+            '2025-03-10T13:30:00+00:00'], array_column($events, 'start'));
+    }
+
+    public function test_delivery_monitoring_recovery_and_worker_status_are_scoped(): void
+    {
+        $key = $this->makeNotification('neha', [
+            'status' => 'failed', 'delivered_at' => null, 'retry_attempts' => 3, 'max_retries' => 3,
+        ]);
+        $this->signIn('mira');
+        $schedule = $this->postJson('/api/v1/schedules', [
+            'title' => 'Late reminder', 'recipient_employee_id' => 'neha', 'schedule_type' => 'one_time',
+            'starts_at' => now('UTC')->subMinutes(10)->toISOString(), 'notification_category' => 'crm',
+            'notification_template' => ['title' => 'Review', 'body' => 'Review assigned work.'],
+            'retry_policy' => ['max_attempts' => 1, 'backoff_type' => 'fixed', 'initial_delay_seconds' => 60],
+        ])->assertCreated()->json('data.id');
+        $this->getJson('/api/v1/workflow/delivery-status')->assertOk()
+            ->assertJsonPath('data.counts.failed_notifications', 1)
+            ->assertJsonPath('data.counts.stalled_schedules', 1);
+        $this->postJson('/api/v1/workflow/delivery-recovery', [
+            'kind' => 'notification', 'id' => $key, 'reason' => 'Worker retry stopped unexpectedly',
+        ])->assertOk()->assertJsonPath('data.status', 'retry_queued');
+        app(ProcessNotificationRetries::class)->handle();
+        $this->assertSame('delivered', DB::table('notifications')->where('notification_key', $key)->value('status'));
+        $this->assertSame(1, DB::table('delivery_logs')->where('notification_id', $key)->count());
+        $this->postJson('/api/v1/workflow/delivery-recovery', [
+            'kind' => 'schedule', 'id' => $schedule, 'reason' => 'Schedule worker missed its run',
+        ])->assertOk()->assertJsonPath('data.status', 'delivered');
+        $this->assertSame(1, DB::table('notifications')->where('related_id', $schedule)->count());
+        $this->getJson('/api/v1/workflow/delivery-status')->assertOk()
+            ->assertJsonPath('data.counts.failed_notifications', 0)
+            ->assertJsonPath('data.counts.stalled_schedules', 0)
+            ->assertJsonPath('data.workers.0.job', 'notifications-retry');
+        $this->assertSame(2, DB::table('privileged_audit')->where('action', 'like', '%.recovery_requested')->count());
+
+        $this->signIn('kabir');
+        $this->getJson('/api/v1/workflow/delivery-status')->assertOk()
+            ->assertJsonPath('data.counts.failed_notifications', 0);
+        $this->postJson('/api/v1/workflow/delivery-recovery', [
+            'kind' => 'notification', 'id' => $key, 'reason' => 'Trying another branch',
+        ])->assertNotFound();
+    }
+
+    public function test_consistency_report_detects_sla_and_inbox_drift(): void
+    {
+        $employee = $this->employee('neha');
+        $task = (string) Str::ulid();
+        DB::table('tasks')->insert([
+            'id' => $task, 'organization_id' => $employee->organization_id, 'branch_id' => $employee->branch_id,
+            'assigned_employee_id' => 'neha', 'kind' => 'follow_up', 'title' => 'Review call',
+            'status' => 'completed', 'due_at' => now('UTC')->addHour(), 'sla_due_at' => now('UTC')->subHour(),
+            'created_at' => now('UTC'), 'updated_at' => now('UTC'),
+        ]);
+        $this->makeNotification('neha', ['related_type' => 'task', 'related_id' => $task]);
+        $this->signIn('mira');
+        $this->getJson('/api/v1/workflow/delivery-status')->assertOk()
+            ->assertJsonPath('data.consistency.sla_before_due', 1)
+            ->assertJsonPath('data.consistency.stale_task_reminders', 1)
+            ->assertJsonPath('data.consistency.inbox_without_delivery_log', 1);
+    }
+
+    public function test_staging_proof_rejects_fixture_and_records_only_live_evidence(): void
+    {
+        $this->signIn('anika');
+        $this->getJson('/api/v1/workflow/release-proof')->assertOk()
+            ->assertJsonPath('data.environment', 'testing');
+        $this->postJson('/api/v1/workflow/release-proof')->assertUnprocessable();
+        config(['app.env' => 'staging']);
+        $this->postJson('/api/v1/workflow/release-proof')->assertUnprocessable();
+        DB::table('organizations')->insert(['id' => 'real-staging-org', 'name' => 'Staging organization', 'timezone' => 'Asia/Kolkata']);
+        $actor = (object) ['organization_id' => 'real-staging-org', 'id' => 'proof-operator', 'role' => 'super_admin', 'branch_id' => null];
+        $run = app(Tier4Proof::class)->run($actor);
+        $this->assertSame('blocked', $run['status']);
+        $this->assertFalse($run['checks'][0]['passed']);
+        $this->assertSame($run['id'], app(Tier4Proof::class)->latest($actor)['latest_run']['id']);
+    }
+
+    public function test_worker_failure_and_recovery_are_visible_without_error_details(): void
+    {
+        WorkerStatus::started('schedules-deliver');
+        WorkerStatus::failed('schedules-deliver', new \RuntimeException('private provider response'));
+        $this->signIn('mira');
+        $this->getJson('/api/v1/workflow/delivery-status')->assertOk()
+            ->assertJsonPath('data.workers.0.failure_count', 1)
+            ->assertJsonPath('data.workers.0.last_error_type', \RuntimeException::class)
+            ->assertDontSee('private provider response');
+        WorkerStatus::completed('schedules-deliver');
+        $this->assertNotNull(DB::table('workflow_worker_status')->where('job', 'schedules-deliver')->value('last_completed_at'));
+    }
+
+    public function test_daily_recurrence_preserves_local_time_across_daylight_saving_change(): void
+    {
+        DB::table('organizations')->where('id', $this->employee('neha')->organization_id)->update(['timezone' => 'America/New_York']);
+        $this->signIn('mira');
+        $schedule = $this->postJson('/api/v1/schedules', [
+            'title' => 'Morning review', 'recipient_employee_id' => 'neha', 'schedule_type' => 'daily',
+            'starts_at' => '2025-03-08T14:30:00Z', 'notification_category' => 'crm',
+            'notification_template' => ['title' => 'Review', 'body' => 'Review morning work.'],
+            'retry_policy' => ['max_attempts' => 0, 'backoff_type' => 'fixed', 'initial_delay_seconds' => 60],
+        ])->assertCreated()->json('data');
+        $this->assertSame('America/New_York', $schedule['timezone']);
+        $this->assertSame(1, app(ScheduleService::class)->deliverDue());
+        $this->assertSame('2025-03-09 13:30:00', DB::table('reminder_schedules')->where('schedule_key', $schedule['id'])->value('next_run_at'));
+    }
+
+    public function test_recurrence_uses_first_valid_local_time_at_dst_gap_and_keeps_fall_wall_time(): void
+    {
+        DB::table('organizations')->where('id', $this->employee('neha')->organization_id)->update(['timezone' => 'America/New_York']);
+        $this->signIn('mira');
+        $payload = [
+            'title' => 'Local reminder', 'recipient_employee_id' => 'neha', 'schedule_type' => 'daily',
+            'notification_category' => 'crm',
+            'notification_template' => ['title' => 'Review', 'body' => 'Review work.'],
+            'retry_policy' => ['max_attempts' => 0, 'backoff_type' => 'fixed', 'initial_delay_seconds' => 60],
+        ];
+        $spring = $this->postJson('/api/v1/schedules', $payload + ['starts_at' => '2025-03-08T07:30:00Z'])
+            ->assertCreated()->json('data.id');
+        $service = app(ScheduleService::class);
+        $this->assertSame(1, $service->deliverDue());
+        $this->assertSame('2025-03-09 07:30:00', DB::table('reminder_schedules')->where('schedule_key', $spring)->value('next_run_at'));
+        $this->assertSame(1, $service->deliverDue());
+        $this->assertSame('2025-03-10 06:30:00', DB::table('reminder_schedules')->where('schedule_key', $spring)->value('next_run_at'));
+
+        $fall = $this->postJson('/api/v1/schedules', $payload + ['starts_at' => '2025-11-01T13:30:00Z'])
+            ->assertCreated()->json('data.id');
+        $service->deliverDue();
+        $this->assertSame('2025-11-02 14:30:00', DB::table('reminder_schedules')->where('schedule_key', $fall)->value('next_run_at'));
+    }
+
+    public function test_legacy_schedule_requires_repair_before_resuming(): void
+    {
+        $this->signIn('mira');
+        $schedule = $this->postJson('/api/v1/schedules', [
+            'title' => 'Legacy review', 'recipient_employee_id' => 'neha', 'schedule_type' => 'one_time',
+            'starts_at' => now('UTC')->addHour()->toISOString(), 'notification_category' => 'crm',
+            'notification_template' => ['title' => 'Review', 'body' => 'Review work.'],
+            'retry_policy' => ['max_attempts' => 0, 'backoff_type' => 'fixed', 'initial_delay_seconds' => 60],
+        ])->assertCreated()->json('data');
+        DB::table('reminder_schedules')->where('schedule_key', $schedule['id'])->update([
+            'recipient_employee_id' => null, 'next_run_at' => null, 'timezone' => null, 'status' => 'active',
+        ]);
+        $this->assertSame(1, app(LegacyScheduleBackfill::class)->run());
+        $legacy = DB::table('reminder_schedules')->where('schedule_key', $schedule['id'])->first();
+        $this->assertSame('paused', $legacy->status);
+        $this->assertNull($legacy->next_run_at);
+        $this->assertSame('Asia/Kolkata', $legacy->timezone);
+        $this->patchJson('/api/v1/schedules/'.$schedule['id'], ['status' => 'active'])->assertUnprocessable();
+        $this->patchJson('/api/v1/schedules/'.$schedule['id'], [
+            'recipient_employee_id' => 'neha', 'starts_at' => now('UTC')->addHours(2)->toISOString(), 'status' => 'active',
+        ])->assertOk()->assertJsonPath('data.recipient_employee_id', 'neha')->assertJsonPath('data.status', 'active');
     }
 
     public function test_retry_policy_sequences_match_backoff_type(): void

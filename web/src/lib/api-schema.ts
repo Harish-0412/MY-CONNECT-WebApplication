@@ -1258,6 +1258,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflow/delivery-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Monitor scoped inbox failures, late schedules, worker health, and data consistency */
+        get: operations["workflowDeliveryStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow/delivery-recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Audit and recover a failed inbox notification or late schedule in scope */
+        post: operations["workflowDeliveryRecovery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow/release-proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the latest non-fixture Tier 4 staging proof */
+        get: operations["workflowReleaseProof"];
+        put?: never;
+        /** Record live Tier 4 proof for this organization in staging only */
+        post: operations["runWorkflowReleaseProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List saved task assignment, deadline, SLA, and reminder rules in scope */
+        get: operations["listWorkflowPolicies"];
+        /** Save a scoped task rule with an audit reason */
+        put: operations["saveWorkflowPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List scoped CRM and calling work */
+        get: operations["listWorkflowTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2039,10 +2126,67 @@ export interface components {
             resolved_at?: string | null;
             events: components["schemas"]["CallDispositionEvent"][];
         };
+        WorkflowDeliveryStatus: {
+            counts: {
+                failed_notifications: number;
+                stalled_schedules: number;
+                pending_retries: number;
+            };
+            consistency: {
+                sla_before_due: number;
+                stale_task_reminders: number;
+                inbox_without_delivery_log: number;
+            };
+            channels: string[];
+            workers: {
+                job: string;
+                last_started_at?: string | null;
+                last_completed_at?: string | null;
+                last_failed_at?: string | null;
+                failure_count: number;
+                last_error_type?: string | null;
+            }[];
+            failed_notifications: {
+                [key: string]: unknown;
+            }[];
+            stalled_schedules: {
+                [key: string]: unknown;
+            }[];
+        };
+        Tier4ProofCheck: {
+            name: string;
+            passed: boolean;
+            observed: string | number;
+        };
+        Tier4ProofRun: {
+            id: string;
+            environment: string;
+            /** @enum {string} */
+            status: "ready" | "blocked";
+            checks: components["schemas"]["Tier4ProofCheck"][];
+            /** Format: date-time */
+            checked_at: string;
+        };
+        Tier4ProofStatus: {
+            environment: string;
+            latest_run: components["schemas"]["Tier4ProofRun"] | null;
+        };
+        WorkflowTaskPolicy: {
+            id: string;
+            organization_id: string;
+            branch_id?: string | null;
+            /** @enum {string} */
+            kind: "lead_follow_up" | "follow_up" | "missed_call_callback";
+            due_after_minutes: number;
+            sla_after_minutes: number;
+            reminder_before_minutes?: number | null;
+            /** @enum {string} */
+            assignment_mode: "manual" | "round_robin";
+        };
         TelephonyTask: {
             id: string;
             /** @enum {string} */
-            kind: "follow_up" | "missed_call_callback";
+            kind: "lead_follow_up" | "follow_up" | "missed_call_callback";
             title: string;
             /** @enum {string} */
             status: "open" | "completed" | "cancelled" | "escalated";
@@ -4580,6 +4724,214 @@ export interface operations {
                             reconciled: number;
                             uncertain: number;
                         };
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    workflowDeliveryStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live delivery operations status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WorkflowDeliveryStatus"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    workflowDeliveryRecovery: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "notification" | "schedule";
+                    id: string;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Recovery recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            id: string;
+                            status: string;
+                        };
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    workflowReleaseProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Latest proof */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Tier4ProofStatus"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    runWorkflowReleaseProof: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded proof run */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Tier4ProofRun"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listWorkflowPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped workflow rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WorkflowTaskPolicy"][];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    saveWorkflowPolicy: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    branch_id?: string | null;
+                    /** @enum {string} */
+                    kind: "lead_follow_up" | "follow_up" | "missed_call_callback";
+                    due_after_minutes: number;
+                    sla_after_minutes: number;
+                    reminder_before_minutes?: number | null;
+                    /** @enum {string} */
+                    assignment_mode?: "manual" | "round_robin";
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved rule */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WorkflowTaskPolicy"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listWorkflowTasks: {
+        parameters: {
+            query?: {
+                status?: "open" | "completed" | "cancelled" | "escalated";
+                kind?: "lead_follow_up" | "follow_up" | "missed_call_callback";
+                overdue?: boolean;
+                branch_id?: string;
+                team_id?: string;
+                owner_id?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped work queue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TelephonyTask"][];
+                        meta: components["schemas"]["Pagination"];
                     };
                 };
             };

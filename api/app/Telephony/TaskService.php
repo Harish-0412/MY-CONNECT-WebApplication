@@ -3,6 +3,8 @@
 namespace App\Telephony;
 
 use App\Identity\WorkforceAccess;
+use App\Identity\PrivilegedAudit;
+use App\Workflow\TaskWorkflow;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
@@ -15,6 +17,8 @@ final class TaskService
     public function __construct(
         private WorkforceAccess $access,
         private CallService $calls,
+        private TaskWorkflow $workflow,
+        private PrivilegedAudit $audit,
     ) {}
 
     public function list(stdClass $actor, array $input): array
@@ -27,6 +31,10 @@ final class TaskService
         $page = $this->scopedTasks($actor)
             ->when(isset($input['status']), fn ($q) => $q->where('tasks.status', $input['status']))
             ->when(isset($input['kind']), fn ($q) => $q->where('tasks.kind', $input['kind']))
+            ->when(! ($input['all_kinds'] ?? false), fn ($q) => $q->whereIn('tasks.kind', ['follow_up', 'missed_call_callback']))
+            ->when(isset($input['branch_id']), fn ($q) => $q->where('tasks.branch_id', $input['branch_id']))
+            ->when(isset($input['owner_id']), fn ($q) => $q->where('tasks.assigned_employee_id', $input['owner_id']))
+            ->when(isset($input['team_id']), fn ($q) => $q->where('tasks.team_id', $input['team_id']))
             ->when($overdueOnly, fn ($q) => $q->whereIn('tasks.status', ['open', 'escalated'])
                 ->where('tasks.due_at', '<', $now->format('Y-m-d H:i:s.u')))
             ->orderByRaw("case when tasks.status in ('open', 'escalated') then 0 else 1 end")
@@ -98,8 +106,9 @@ final class TaskService
 
             if (isset($input['due_at'])) {
                 $due = CarbonImmutable::parse((string) $input['due_at'], 'UTC');
+                [, $sla] = $this->workflow->deadlines($task->organization_id, $task->branch_id, $task->kind, $now, $due);
                 $updates['due_at'] = $due->format('Y-m-d H:i:s.u');
-                $updates['sla_due_at'] = $due->addHour()->format('Y-m-d H:i:s.u');
+                $updates['sla_due_at'] = $sla?->format('Y-m-d H:i:s.u');
             }
 
             if (array_key_exists('notes', $input)) {
@@ -107,6 +116,14 @@ final class TaskService
             }
 
             DB::table('tasks')->where('id', $task->id)->update($updates);
+            if ($actor->id !== $task->assigned_employee_id) {
+                $summary = collect($input)->except('notes')->map(fn ($value, $key) => $key.'='.($value ?? 'unassigned'))->implode('; ');
+                $this->audit->structure($actor, 'task', $task->id, $task->branch_id, 'overridden', mb_substr($summary, 0, 500));
+            }
+            if ((isset($input['status']) && in_array($input['status'], ['completed', 'cancelled'], true))
+                || array_key_exists('assigned_employee_id', $input) || isset($input['due_at'])) {
+                $this->workflow->cancelReminders($task->id);
+            }
 
             $fresh = $this->scopedTasks($actor)->where('tasks.id', $task->id)->firstOrFail([
                 'tasks.*',

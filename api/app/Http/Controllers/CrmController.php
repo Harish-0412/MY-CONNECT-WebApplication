@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Crm\AssignmentEngine;
 use App\Crm\ContactPhones;
 use App\Crm\LeadCatalog;
 use App\Identity\WorkforceAccess;
+use App\Workflow\TaskPolicy;
+use App\Workflow\TaskWorkflow;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,7 +19,7 @@ use stdClass;
 
 final class CrmController
 {
-    public function __construct(private WorkforceAccess $access, private ContactPhones $phones, private LeadCatalog $catalog) {}
+    public function __construct(private WorkforceAccess $access, private ContactPhones $phones, private LeadCatalog $catalog, private TaskWorkflow $workflow, private TaskPolicy $policies, private AssignmentEngine $assignments) {}
 
     public function contacts(Request $request): JsonResponse
     {
@@ -111,14 +114,21 @@ final class CrmController
                         'crm_contacts.branch_id', 'crm_contacts.encrypted_phone', 'crm_leads.intake_catalog_hash']);
                 $sameContact = $number === null ? $prior->contact_id === $input['contact_id']
                     : $prior->name === $input['name'] && $this->phones->matches($prior->encrypted_phone, $number);
-                abort_unless($sameContact && $prior->branch_id === $branch && $prior->title === $input['title'] && $prior->owner_id === $ownerId, 409);
+                $automatic = $ownerId === null && DB::table('crm_assignments')->where('lead_id', $priorId)
+                    ->where('request_id', $input['request_id'])->where('rule', 'round_robin')->exists();
+                abort_unless($sameContact && $prior->branch_id === $branch && $prior->title === $input['title']
+                    && ($automatic || $prior->owner_id === $ownerId), 409);
                 $originalHash = $prior->intake_catalog_hash ?? hash('sha256', '[null,null,null,[]]');
                 abort_unless($originalHash === $catalogHash, 409);
 
                 return ['id' => $prior->id, 'contact_id' => $prior->contact_id];
             }
             $attribution = $this->catalog->intake($actor->organization_id, $branch, $input);
-            $owner = $ownerId === null ? null : $this->eligibleOwners($branch)->where('employees.id', $ownerId)->firstOrFail(['employees.team_id', 'users.name']);
+            $policy = $this->policies->find($actor->organization_id, $branch, 'lead_follow_up');
+            $autoOwner = $ownerId === null && $policy?->assignment_mode === 'round_robin'
+                ? $this->assignments->autoOwner($branch) : null;
+            $ownerId = $autoOwner?->id ?? $ownerId;
+            $owner = $autoOwner ?? ($ownerId === null ? null : $this->eligibleOwners($branch)->where('employees.id', $ownerId)->firstOrFail(['employees.team_id', 'users.name']));
             if ($number === null) {
                 $contact = DB::table('crm_contacts')->where('id', $input['contact_id'])->where('branch_id', $branch)->firstOrFail()->id;
             } else {
@@ -134,6 +144,18 @@ final class CrmController
                 'attribution' => json_encode($attribution, JSON_THROW_ON_ERROR), 'intake_catalog_hash' => $catalogHash]);
             DB::table('crm_lead_events')->insert(['id' => (string) Str::ulid(), 'lead_id' => $id, 'kind' => 'lead.created',
                 'actor_id' => $actor->id, 'actor_name' => $request->user()->name, 'occurred_at' => $now]);
+            if ($autoOwner) {
+                DB::table('crm_assignments')->insert([
+                    'id' => (string) Str::ulid(), 'lead_id' => $id, 'branch_id' => $branch,
+                    'team_id' => $autoOwner->team_id, 'employee_id' => $autoOwner->id,
+                    'previous_employee_id' => null, 'actor_id' => $actor->id,
+                    'rule' => 'round_robin', 'request_id' => $input['request_id'],
+                    'note' => null, 'occurred_at' => $now,
+                ]);
+            }
+            $this->workflow->syncLead(
+                $actor->organization_id, $branch, $id, $input['title'], $ownerId, $owner?->team_id
+            );
 
             return ['id' => $id, 'contact_id' => $contact];
         }, 3);

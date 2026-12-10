@@ -312,7 +312,7 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
           <Assignments ownBranch={session.scope.branch_id} onSessionExpired={signedOut} />
         )}
       </div>}
-      {active === "communications" && <Communications section={section} permissions={session.permissions} onSessionExpired={signedOut} />}
+      {active === "communications" && <Communications section={section} session={session} onSessionExpired={signedOut} />}
     </WorkspaceDashboard>
   );
 }

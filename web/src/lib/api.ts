@@ -86,6 +86,7 @@ export type ScheduleItem = {
   organization_id: string;
   branch_id: string | null;
   recipient_employee_id: string | null;
+  timezone: string | null;
   next_run_at: string | null;
   last_run_at: string | null;
   title: string;
@@ -116,12 +117,22 @@ export type RetryPolicy = {
 };
 export type CalendarEvent = {
   id: string;
+  schedule_id: string;
   title: string;
   start: string;
   end: string;
   allDay: boolean;
-  resource: { type: string; category: string };
+  resource: { type: string; category: string; timezone: string; delivery: "planned" | "delivered" };
 };
+export type DeliveryOperations = {
+  counts: { failed_notifications: number; stalled_schedules: number; pending_retries: number };
+  consistency: { sla_before_due: number; stale_task_reminders: number; inbox_without_delivery_log: number };
+  channels: string[];
+  failed_notifications: { notification_key: string; title: string; recipient_employee_id: string; retry_attempts: number; max_retries: number; next_retry_at: string | null; updated_at: string }[];
+  stalled_schedules: { schedule_key: string; title: string; next_run_at: string; recipient_employee_id: string | null }[];
+  workers: { job: string; last_started_at: string | null; last_completed_at: string | null; last_failed_at: string | null; failure_count: number; last_error_type: string | null }[];
+};
+export type Tier4Proof = { environment: string; latest_run: null | { id: string; environment: string; status: "ready" | "blocked"; checked_at: string; checks: { name: string; passed: boolean; observed: string | number }[] } };
 export type ScheduleCreatePayload = {
   title: string;
   schedule_type: "one_time" | "daily" | "weekly" | "monthly";
@@ -142,7 +153,21 @@ export type ScheduleUpdatePayload = {
   title?: string;
   status?: "active" | "paused" | "cancelled";
   ends_at?: string | null;
+  starts_at?: string;
+  recipient_employee_id?: string;
+  notification_template?: { title: string; body: string };
 };
+export type WorkflowPolicy = {
+  id: string;
+  organization_id: string;
+  branch_id: string | null;
+  kind: "lead_follow_up" | "follow_up" | "missed_call_callback";
+  due_after_minutes: number;
+  sla_after_minutes: number;
+  reminder_before_minutes: number | null;
+  assignment_mode: "manual" | "round_robin";
+};
+export type WorkflowTask = Omit<TelephonyTask, "kind"> & { kind: WorkflowPolicy["kind"] };
 
 type OpenSession = operations["openDemoSession"]["requestBody"]["content"]["application/json"];
 type Capabilities = operations["capabilities"]["responses"][200]["content"]["application/json"];
@@ -481,12 +506,27 @@ export const api = {
   async scheduleRecipients() {
     return (await request<{ data: { id: string; name: string; branch_id: string | null }[] }>("/api/v1/schedules/recipients")).data;
   },
+  async scheduleContext() {
+    return (await request<{ data: { timezone: string } }>("/api/v1/schedules/context")).data;
+  },
 
   async scheduleCalendar(start?: string, end?: string) {
     const query = new URLSearchParams;
     if (start) query.set("start", start);
     if (end) query.set("end", end);
     return request<{ data: CalendarEvent[] }>("/api/v1/schedules/calendar?" + query);
+  },
+  async deliveryOperations() {
+    return (await request<{ data: DeliveryOperations }>("/api/v1/workflow/delivery-status")).data;
+  },
+  async recoverDelivery(kind: "notification" | "schedule", id: string, reason: string) {
+    return mutate<{ data: { id: string; status: string } }>("/api/v1/workflow/delivery-recovery", { kind, id, reason });
+  },
+  async tier4Proof() {
+    return (await request<{ data: Tier4Proof }>("/api/v1/workflow/release-proof")).data;
+  },
+  async runTier4Proof() {
+    return (await mutate<{ data: NonNullable<Tier4Proof["latest_run"]> }>("/api/v1/workflow/release-proof", {})).data;
   },
 
   async scheduleUpcoming(hours = 24) {
@@ -503,6 +543,17 @@ export const api = {
 
   async scheduleUpdate(id: string, payload: Partial<ScheduleUpdatePayload>) {
     return (await mutate<{ data: ScheduleItem }>("/api/v1/schedules/" + encodeURIComponent(id), payload, "PATCH")).data;
+  },
+  workflowTasks(page = 1, filters: { status?: string; kind?: string; overdue?: boolean; branch_id?: string; team_id?: string; owner_id?: string } = {}) {
+    const query = new URLSearchParams({ page: String(page) });
+    for (const [key, value] of Object.entries(filters)) if (value) query.set(key, String(value));
+    return request<PageResult<WorkflowTask>>("/api/v1/workflow/tasks?" + query);
+  },
+  async workflowPolicies() {
+    return (await request<{ data: WorkflowPolicy[] }>("/api/v1/workflow/policies")).data;
+  },
+  async saveWorkflowPolicy(payload: Omit<WorkflowPolicy, "id" | "organization_id"> & { reason: string }) {
+    return (await mutate<{ data: WorkflowPolicy }>("/api/v1/workflow/policies", payload, "PUT")).data;
   },
   async me() {
     return (await request<CurrentEmployee>("/api/v1/me")).data;

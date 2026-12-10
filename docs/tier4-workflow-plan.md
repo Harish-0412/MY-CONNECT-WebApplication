@@ -2,37 +2,44 @@
 
 Tier 4 is **in progress**. The connected workspace uses persisted organization, employee, schedule, task, notification, and delivery records. The public Pages preview and Phase 0 fixture are separate demo paths and must not be used as release evidence.
 
-## Phase 1 — Durable reminder delivery (started)
+## Phase 1 — Durable reminder delivery (implemented locally)
 
 An authorized manager selects an active recipient from the scoped employee directory, enters notification content and a one-time, daily, weekly, or monthly schedule, and sets retry and optional escalation policies. The API stores the recipient and next run. A minute-based worker creates a real inbox notification and delivery log in one database transaction, advances the next run in the organization's configured time zone, and uses a unique occurrence key to prevent duplicate delivery. If the recipient is inactive or moved out of scope, delivery pauses. Cron is unavailable until its syntax, DST behavior, and execution semantics are implemented and tested.
 
-**Exit check:** create a schedule through the connected UI, run the worker, observe one recipient inbox item and one delivery log, rerun the worker without a duplicate, and verify branch/team denial and a pause after offboarding. Test time-zone transitions and month-end recurrence before declaring this phase complete.
+The recurrence calculation uses the original start date in the organization's IANA time zone. A schedule on the 31st runs on the final day of a shorter month and returns to the 31st when available. At a missing DST wall time, it shifts to the first valid local time for that occurrence; later days return to the original wall time. The timezone is saved on each schedule so a later organization setting change does not silently shift it. The migration pauses older schedules with no recipient, and managers can repair them in the connected UI by selecting an active recipient and a new start.
 
-## Phase 2 — Work queues and assignment rules
+**Verified locally:** due delivery and retry idempotency, scope denial, offboarding pause, month-end recurrence, spring and fall DST transitions, legacy backfill and repair. Run the same path with the deployed scheduler and queue worker before staging sign-off.
 
-Connect the existing persisted telephony tasks and CRM assignments to one due, overdue, completed, reassigned, and escalated queue. Store assignment policies per organization or branch, use locked transactions for reassignment, preserve the ownership snapshot, and create task-linked reminders from task due dates. Remove fixed SLA offsets in the task service once configurable rules exist. Add supervisor filters and branch override audit records.
+## Phase 2 — Work queues and assignment rules (implemented locally)
 
-**Exit check:** concurrent assignment workers produce one owner; task completion cancels pending reminders; reassignment changes current visibility but preserves history; no branch sees another branch's work.
+CRM leads and calling work now share the persisted `tasks` queue. Organization or branch policies specify due offsets, SLA offsets, optional inbox reminders, and manual or round-robin intake assignment. Branch rules override organization rules. Rules are changed through an audited manager UI. Saving the first lead policy queues an idempotent backfill of existing leads. Automatic intake, task reassignment, completion, and offboarding update current ownership and cancel obsolete reminders while preserving CRM assignment history. Staff can filter due and overdue work; supervisors can also filter by branch, team, owner, kind, and status. The workspace shows actual due and SLA timestamps and lets users set a new due time instead of a fixed reschedule interval.
 
-## Phase 3 — Escalation and delivery operations
+**Verified locally:** round-robin allocation, policy deadlines, reminder idempotency, reassignment, completion, branch isolation, role denial, and audit entries. The organization lock and unique task keys serialize concurrent assignment and reminder creation; staging load and concurrency proof remains part of release sign-off.
 
-Use only stored escalation rules. Advance levels in order, select the supervisor from the recipient's team or branch, log each level durably, and prevent duplicate events under retries. Add an operator view for failed delivery, missing supervisor, stale jobs, and paused schedules. Define an explicit retry contract for each real outbound channel; inbox persistence alone does not prove email or SMS delivery.
+## Phase 3 — Escalation and delivery operations (inbox monitoring implemented locally)
+
+The connected **Delivery operations** view shows failed inbox notifications, late schedules, worker run history, and scoped recovery actions. Recovery requires an audit reason. A failed inbox item is queued for retry; a late schedule is delivered through its occurrence-safe worker path. Worker jobs record completion and exhausted failure timestamps, and inbox retry runs lock the notification to avoid duplicate attempts. Escalations continue to use stored rules and durable events.
+
+Inbox is the only workflow delivery channel currently wired and approved. No email or SMS notification transport is claimed. Adding either requires an approved provider, consent and failure contract, delivery receipts, retry policy, and staging proof for that channel. The platform operator must inspect Laravel `failed_jobs` for a failed queue job and retry the specific job after diagnosing its error; the product UI never replays an unscoped cross-organization queue payload.
 
 **Exit check:** missing acknowledgement escalates once per configured level, acknowledging stops later levels, worker retries do not duplicate events, and an operator can identify and repair failures.
 
-## Phase 4 — Calendar and SLA accuracy
+## Phase 4 — Calendar and SLA accuracy (implemented locally)
 
-Expand all occurrences inside a requested calendar window, enforce an upper bound, and use the organization's IANA time zone for local display and reporting. Define monthly behavior for dates such as the 31st and ambiguous or missing daylight-saving times. Show actual task SLA due dates and escalation states from stored records. Add filters for branch, team, owner, and status with scoped pagination.
+The calendar expands every occurrence in a requested window of at most 62 days and 500 events, including historical delivered runs. Each event has a unique occurrence ID, its schedule time zone, and planned or delivered status from the inbox record. The UI lets staff navigate months and open the originating schedule. The Delivery operations view checks saved queue tasks against SLA deadlines, active task reminders against current ownership and completion, and delivered inbox items against their delivery logs. The work queue shows stored SLA timestamps and scoped filters.
 
 **Exit check:** calendar, queue, and inbox agree around time-zone boundaries, transfers, holidays, and late task updates.
 
-## Phase 5 — Release proof
+## Phase 5 — Release proof (runner implemented; staging execution pending)
 
-Run migrations, queue workers, and scheduler in staging with a non-fixture organization. Verify role permissions, offboarding, worker crash recovery, idempotency, load, observability, and rollback. Record a real end-to-end workflow and the test and deployment evidence required by the implementation plan. Tier 4 is complete only when these checks and the earlier phase exit checks pass.
+The **Tier 4 staging proof** panel is available to a governance manager in Delivery operations. It refuses local or test environments and the Phase 0 fixture organization. In staging, it stores the result of live readiness, recent worker runs, actual schedule-to-inbox delivery, an SLA task reminder delivered to the inbox, assigned CRM work, calling work delivered to the inbox, saved assignment rules, and zero consistency issues. A blocked run is retained with each observed value; it is never presented as proof of completion.
+
+To complete the staging run: deploy the migrations before starting the workers; configure a real organization and approved integration references; record the required routing and privacy decisions; save task rules; create and deliver a real schedule and a real CRM or calling task with an SLA and reminder; run readiness; then run the Tier 4 proof from the UI. Review worker failures, queue retries, offboarding, concurrent delivery, and rollback on the staging stack and retain the run IDs. This requires a reachable staging URL and operator access. The supplied GitHub repository URL is a source repository, not a staging deployment.
 
 ## Current limits
 
-- The calendar currently shows each schedule's next run, not every recurrence in the window.
-- The existing retry worker only restores failed **inbox** rows; no external notification channel has been integrated.
-- Existing schedules created before the delivery migration have no recipient or next run and need an explicit migration or manager re-creation before they can run.
-- Task SLA and CRM follow-up automation remain separate from reminder schedules.
+- The calendar expands a bounded window; it does not provide an unlimited historical export.
+- The retry worker restores failed **inbox** rows; no external notification channel has been integrated or approved for workflow delivery.
+- Older schedules with no recipient are paused automatically. A manager must set the recipient and a new start in the schedule detail before they run.
+- Policies affect new tasks and rescheduled SLA calculations. Existing stored due dates are preserved until a user explicitly changes them. If no policy exists for an automatic calling task, it is due immediately and has no SLA rather than silently applying a fixed deadline.
+- Staging proof is pending because this workstation has no Docker executable, staging URL, or deployment access. The GitHub repository page supplied during this task currently shows no deployed application. The API and web checks here run locally.

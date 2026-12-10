@@ -274,14 +274,6 @@ export default function TelephonyWorkspace({
     }, `Task marked ${status}.`, () => {});
   }
 
-  function rescheduleTask(taskId: string) {
-    const due = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
-    void tasksPanel.run(async () => {
-      await api.updateTelephonyTask(taskId, { due_at: due, status: "open" });
-      refreshAll();
-    }, "Task rescheduled (+2 hours).", () => {});
-  }
-
   function callbackFromTask(taskId: string) {
     void tasksPanel.run(async () => {
       const result = await api.placeTaskCallback(taskId, crypto.randomUUID());
@@ -700,7 +692,7 @@ export default function TelephonyWorkspace({
                         Confirm {outcomeLabels[activeCall.disposition.technical_outcome] ?? activeCall.disposition.technical_outcome}
                       </button>
                       <button type="button" className={styles.secondaryBtn} disabled={detailPanel.busy} onClick={() => confirmOneTap(true)}>
-                        Confirm &amp; schedule retry (+2h)
+                        Confirm &amp; schedule retry
                       </button>
                     </div>
                   )}
@@ -956,9 +948,7 @@ export default function TelephonyWorkspace({
                             <button type="button" className={styles.compactBtn} disabled={tasksPanel.busy} onClick={() => updateTaskStatus(task.id, "completed")}>
                               Complete
                             </button>
-                            <button type="button" className={styles.compactBtn} disabled={tasksPanel.busy} onClick={() => rescheduleTask(task.id)}>
-                              Reschedule +2h
-                            </button>
+                            <a className={styles.compactBtn} href="#communications/work">Manage deadline</a>
                             {canManageTasks && task.status !== "escalated" && (
                               <button type="button" className={styles.compactBtn} disabled={tasksPanel.busy} onClick={() => updateTaskStatus(task.id, "escalated")}>
                                 Escalate

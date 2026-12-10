@@ -3,11 +3,13 @@
 namespace App\Jobs;
 
 use App\Workflow\RetryPolicy;
+use App\Workflow\WorkerStatus;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Throwable;
 
 class ProcessNotificationRetries implements ShouldQueue
 {
@@ -15,6 +17,7 @@ class ProcessNotificationRetries implements ShouldQueue
 
     public function handle(): void
     {
+        WorkerStatus::started('notifications-retry');
         $now = now('UTC');
 
         $pending = DB::table('notifications')
@@ -28,54 +31,70 @@ class ProcessNotificationRetries implements ShouldQueue
         foreach ($pending as $notification) {
             $this->attemptRetry($notification);
         }
+        WorkerStatus::completed('notifications-retry');
+    }
+
+    public function failed(Throwable $error): void
+    {
+        WorkerStatus::failed('notifications-retry', $error);
     }
 
     private function attemptRetry(object $notification): void
     {
-        $attempt = (int) $notification->retry_attempts + 1;
-        $now = now('UTC');
+        DB::transaction(function () use ($notification): void {
+            $notification = DB::table('notifications')->where('notification_key', $notification->notification_key)
+                ->lockForUpdate()->first();
+            $now = now('UTC');
+            if (! $notification || $notification->status !== 'failed' || ! $notification->next_retry_at
+                || Carbon::parse($notification->next_retry_at, 'UTC')->greaterThan($now)
+                || $notification->retry_attempts >= $notification->max_retries) {
+                return;
+            }
+            $attempt = (int) $notification->retry_attempts + 1;
+            $deliveryKey = (string) Str::ulid();
+            $logAttempt = DB::table('delivery_logs')->where('notification_id', $notification->notification_key)->count() + 1;
 
-        DB::table('delivery_logs')->insert([
-            'delivery_key' => (string) Str::ulid(),
-            'notification_id' => $notification->notification_key,
-            'organization_id' => $notification->organization_id,
-            'channel' => 'inbox',
-            'status' => 'pending',
-            'attempt_number' => $attempt,
-            'attempted_at' => $now,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $policy = $this->policyFor($notification);
-        if (! RetryPolicy::shouldRetry($policy, 'failed', (int) $notification->retry_attempts)) {
-            DB::table('notifications')
-                ->where('notification_key', $notification->notification_key)
-                ->update(['next_retry_at' => null, 'updated_at' => $now]);
-            $this->markLog($notification->notification_key, $attempt, 'failed', 'Retry limit reached.');
-
-            return;
-        }
-
-        // Inbox rows are stored directly; re-delivery means the item is visible again.
-        DB::table('notifications')
-            ->where('notification_key', $notification->notification_key)
-            ->update([
-                'status' => 'delivered',
-                'delivered_at' => $now,
-                'retry_attempts' => $attempt,
-                'next_retry_at' => null,
+            DB::table('delivery_logs')->insert([
+                'delivery_key' => $deliveryKey,
+                'notification_id' => $notification->notification_key,
+                'organization_id' => $notification->organization_id,
+                'channel' => 'inbox',
+                'status' => 'pending',
+                'attempt_number' => $logAttempt,
+                'attempted_at' => $now,
+                'created_at' => $now,
                 'updated_at' => $now,
             ]);
 
-        $this->markLog($notification->notification_key, $attempt, 'delivered', null);
+            $policy = $this->policyFor($notification);
+            if (! RetryPolicy::shouldRetry($policy, 'failed', (int) $notification->retry_attempts)) {
+                DB::table('notifications')
+                    ->where('notification_key', $notification->notification_key)
+                    ->update(['next_retry_at' => null, 'updated_at' => $now]);
+                $this->markLog($deliveryKey, 'failed', 'Retry limit reached.');
+
+                return;
+            }
+
+            // Inbox rows are stored directly; re-delivery means the item is visible again.
+            DB::table('notifications')
+                ->where('notification_key', $notification->notification_key)
+                ->update([
+                    'status' => 'delivered',
+                    'delivered_at' => $now,
+                    'retry_attempts' => $attempt,
+                    'next_retry_at' => null,
+                    'updated_at' => $now,
+                ]);
+
+            $this->markLog($deliveryKey, 'delivered', null);
+        }, 3);
     }
 
-    private function markLog(string $notificationKey, int $attempt, string $status, ?string $error): void
+    private function markLog(string $deliveryKey, string $status, ?string $error): void
     {
         DB::table('delivery_logs')
-            ->where('notification_id', $notificationKey)
-            ->where('attempt_number', $attempt)
+            ->where('delivery_key', $deliveryKey)
             ->update([
                 'status' => $status,
                 'error_message' => $error,

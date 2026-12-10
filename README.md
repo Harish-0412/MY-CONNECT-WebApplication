@@ -6,7 +6,7 @@ The Laravel API and Next.js workspace support account activation and recovery, a
 
 The [branch CRM guide](docs/branch-crm.md) covers customer search, lead intake, timelines, phone-key configuration and rotation. The [Tier 2 operations guide](docs/tier2-operations.md) covers spreadsheet import, the assignment queue, and privacy requests. The [staging readiness guide](docs/staging-readiness.md) lists the secret-store references, the live checks and the Super Admin sign-offs.
 
-The [Tier 4 workflow plan](docs/tier4-workflow-plan.md) tracks the real-data reminder delivery now underway and the remaining work queue, escalation, calendar, and release phases.
+The [Tier 4 workflow plan](docs/tier4-workflow-plan.md) covers real-data reminders, configurable CRM and calling work queues, and the remaining staging and operations checks.
 
 Use Node.js 24 and Docker with the Compose plugin. Run from the project root.
 

@@ -3,6 +3,7 @@
 namespace App\Crm;
 
 use App\Identity\WorkforceAccess;
+use App\Workflow\TaskWorkflow;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +13,7 @@ use stdClass;
 
 final class AssignmentEngine
 {
-    public function __construct(private WorkforceAccess $access) {}
+    public function __construct(private WorkforceAccess $access, private TaskWorkflow $workflow) {}
 
     public function queue(stdClass $actor, array $input): LengthAwarePaginator
     {
@@ -31,6 +32,29 @@ final class AssignmentEngine
         return $this->eligible($branch, $team)->orderBy('users.name')->orderBy('employees.id')
             ->get(['employees.id', 'employees.team_id', 'users.name'])
             ->map(fn ($row) => ['id' => $row->id, 'name' => $row->name, 'team_id' => $row->team_id])->all();
+    }
+
+    public function autoOwner(string $branch): ?stdClass
+    {
+        $eligible = $this->eligible($branch, null)->orderBy('employees.id')
+            ->get(['employees.id', 'employees.team_id', 'users.name']);
+        if ($eligible->isEmpty()) {
+            return null;
+        }
+        $scope = $branch.':*';
+        $cursor = DB::table('crm_assignment_cursors')->where('scope', $scope)->lockForUpdate()->first();
+        if (! $cursor) {
+            DB::table('crm_assignment_cursors')->insert([
+                'id' => (string) Str::ulid(), 'scope' => $scope, 'branch_id' => $branch,
+                'team_id' => null, 'last_employee_id' => null,
+            ]);
+            $cursor = DB::table('crm_assignment_cursors')->where('scope', $scope)->lockForUpdate()->first();
+        }
+        $last = $eligible->search(fn ($row) => $row->id === $cursor->last_employee_id);
+        $next = $eligible[($last === false ? 0 : $last + 1) % $eligible->count()];
+        DB::table('crm_assignment_cursors')->where('scope', $scope)->update(['last_employee_id' => $next->id]);
+
+        return $next;
     }
 
     // Move one or more leads to an employee or back to the branch queue.
@@ -137,7 +161,7 @@ final class AssignmentEngine
     public function release(stdClass $manager, stdClass $employee, string $reason): int
     {
         $leads = $this->access->leads($manager)->where('crm_leads.owner_id', $employee->id)
-            ->lockForUpdate()->get(['crm_leads.id', 'crm_leads.version', 'crm_contacts.branch_id']);
+            ->lockForUpdate()->get(['crm_leads.id', 'crm_leads.title', 'crm_leads.version', 'crm_contacts.branch_id']);
         $now = now('UTC')->format('Y-m-d H:i:s.u');
         foreach ($leads as $lead) {
             DB::table('crm_leads')->where('id', $lead->id)->update([
@@ -150,6 +174,7 @@ final class AssignmentEngine
             DB::table('crm_lead_events')->insert(['id' => (string) Str::ulid(), 'lead_id' => $lead->id,
                 'kind' => 'lead.assigned', 'actor_id' => $manager->id, 'actor_name' => $manager->name ?? 'Administrator',
                 'occurred_at' => $now, 'note' => 'Returned to the branch queue after offboarding.']);
+            $this->workflow->syncLead($manager->organization_id, $lead->branch_id, $lead->id, $lead->title, null, null);
         }
 
         return $leads->count();
@@ -171,13 +196,14 @@ final class AssignmentEngine
             'occurred_at' => $now, 'note' => $owner === null
                 ? 'Returned to the branch queue.'
                 : 'Assigned to '.$owner->name.($note === null ? '.' : '. '.$note)]);
+        $this->workflow->syncLead($actor->organization_id, $lead->branch_id, $lead->id, $lead->title, $owner?->id, $owner?->team_id);
     }
 
     private function leads(stdClass $actor, array $ids, array $versions)
     {
         $ids = array_values(array_unique($ids));
         $rows = $this->access->leads($actor)->whereIn('crm_leads.id', $ids)->lockForUpdate()
-            ->get(['crm_leads.id', 'crm_leads.version', 'crm_leads.owner_id', 'crm_leads.owner_name',
+            ->get(['crm_leads.id', 'crm_leads.title', 'crm_leads.version', 'crm_leads.owner_id', 'crm_leads.owner_name',
                 'crm_leads.team_id', 'crm_contacts.branch_id']);
         $missing = array_diff($ids, $rows->pluck('id')->all());
         abort_if($missing !== [], 404);

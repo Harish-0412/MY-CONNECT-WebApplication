@@ -17,6 +17,7 @@ return new class extends Migration
             $table->unsignedInteger('due_after_minutes');
             $table->unsignedInteger('sla_after_minutes');
             $table->unsignedInteger('reminder_before_minutes')->nullable();
+            $table->string('assignment_mode', 24)->default('manual');
             $table->timestamps();
             $table->unique(['organization_id', 'scope_key', 'kind']);
         });

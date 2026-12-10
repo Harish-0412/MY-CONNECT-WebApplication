@@ -272,22 +272,7 @@ final class CallLifecycleService
                 DB::table('call_sessions')->where('id', $locked->id)->update(['reconcile_attempts' => $attempts]);
 
                 if ($snapshot !== null) {
-                    $this->applyNormalizedEvent($locked, [
-                        'provider' => $snapshot->provider,
-                        'account_key' => $snapshot->accountKey,
-                        'event_key' => $snapshot->eventKey,
-                        'provider_call_id' => $snapshot->providerCallId,
-                        'request_id' => $snapshot->requestId,
-                        'event_type' => $snapshot->eventType,
-                        'normalized_state' => $snapshot->normalizedState,
-                        'terminal_outcome' => $snapshot->terminalOutcome,
-                        'provider_status' => $snapshot->providerStatus,
-                        'occurred_at' => $snapshot->occurredAt->toIso8601String(),
-                        'duration_seconds' => $snapshot->durationSeconds,
-                        'customer_duration_seconds' => $snapshot->customerDurationSeconds,
-                        'recording_ref' => $snapshot->recordingRef,
-                        'legs' => $snapshot->legs,
-                    ]);
+                    $this->applyNormalizedEvent($locked, $this->snapshotToEvent($snapshot));
 
                     return 'reconciled';
                 }
@@ -316,6 +301,60 @@ final class CallLifecycleService
         }
 
         return ['checked' => $checked, 'reconciled' => $reconciled, 'uncertain' => $uncertain];
+    }
+
+    public function syncActiveCall(stdClass $session): bool
+    {
+        if ($session->state === 'terminal' || $session->provider_call_id === null || $session->provider_call_id === '') {
+            return false;
+        }
+
+        try {
+            $provider = $this->telephony->driver($session->provider);
+            $snapshot = $provider->fetchCallDetails((string) $session->provider_call_id, $session->request_id);
+        } catch (Throwable) {
+            return false;
+        }
+
+        if ($snapshot === null) {
+            return false;
+        }
+
+        $event = $this->snapshotToEvent($snapshot);
+
+        return DB::transaction(function () use ($session, $event): bool {
+            $locked = DB::table('call_sessions')->where('id', $session->id)->lockForUpdate()->first();
+            if ($locked === null || $locked->state === 'terminal') {
+                return false;
+            }
+
+            $this->applyNormalizedEvent($locked, $event);
+
+            return true;
+        }, 3);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function snapshotToEvent(NormalizedProviderEvent $snapshot): array
+    {
+        return [
+            'provider' => $snapshot->provider,
+            'account_key' => $snapshot->accountKey,
+            'event_key' => $snapshot->eventKey,
+            'provider_call_id' => $snapshot->providerCallId,
+            'request_id' => $snapshot->requestId,
+            'event_type' => $snapshot->eventType,
+            'normalized_state' => $snapshot->normalizedState,
+            'terminal_outcome' => $snapshot->terminalOutcome,
+            'provider_status' => $snapshot->providerStatus,
+            'occurred_at' => $snapshot->occurredAt->toIso8601String(),
+            'duration_seconds' => $snapshot->durationSeconds,
+            'customer_duration_seconds' => $snapshot->customerDurationSeconds,
+            'recording_ref' => $snapshot->recordingRef,
+            'legs' => $snapshot->legs,
+        ];
     }
 
     /**

@@ -145,7 +145,14 @@ Route::prefix('v1')->group(function (): void {
         });
         Route::prefix('notifications')->middleware(RequireIdentitySession::class.':workforce')->group(function (): void {
             Route::get('/', [NotificationController::class, 'index']);
+            Route::get('/sent', [NotificationController::class, 'sent']);
+            Route::get('/recipients', [NotificationController::class, 'recipients']);
+            Route::post('/messages', [NotificationController::class, 'sendMessage'])->middleware('throttle:60,1');
+            Route::get('/threads/{threadKey}', [NotificationController::class, 'thread']);
             Route::get('/unread-count', [NotificationController::class, 'unreadCount']);
+            Route::get('/fcm/config', [NotificationController::class, 'fcmConfig']);
+            Route::post('/fcm/tokens', [NotificationController::class, 'registerFcmToken'])->middleware('throttle:30,1');
+            Route::delete('/fcm/tokens', [NotificationController::class, 'unregisterFcmToken']);
             Route::get('/{id}', [NotificationController::class, 'show']);
             Route::patch('/{id}/read', [NotificationController::class, 'markRead']);
             Route::patch('/{id}/acknowledge', [NotificationController::class, 'acknowledge']);

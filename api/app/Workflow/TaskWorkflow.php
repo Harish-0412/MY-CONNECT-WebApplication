@@ -107,7 +107,8 @@ final class TaskWorkflow
                         || CarbonImmutable::parse($candidate->due_at, 'UTC')->subMinutes($policy->reminder_before_minutes)->greaterThan($now)) {
                         continue;
                     }
-                    $sent += DB::transaction(function () use ($candidate, $now): int {
+                    $pushPayload = null;
+                    $sent += DB::transaction(function () use ($candidate, $now, &$pushPayload): int {
                         $task = DB::table('tasks')->where('id', $candidate->id)->lockForUpdate()->first();
                         if (! $task || ! in_array($task->status, ['open', 'escalated'], true) || ! $task->assigned_employee_id) {
                             return 0;
@@ -134,6 +135,14 @@ final class TaskWorkflow
                                     ->where('notification_id', $existing->notification_key)->count() + 1,
                                 'attempted_at' => $now, 'created_at' => $now, 'updated_at' => $now,
                             ]);
+                            $pushPayload = [
+                                'key' => $existing->notification_key,
+                                'organization_id' => $task->organization_id,
+                                'recipient_id' => $employee->id,
+                                'title' => $task->title,
+                                'body' => 'Assigned work is due. Review the task and update its status.',
+                                'task_id' => $task->id,
+                            ];
 
                             return 1;
                         }
@@ -154,9 +163,28 @@ final class TaskWorkflow
                             'status' => 'delivered', 'attempt_number' => 1, 'attempted_at' => $now,
                             'created_at' => $now, 'updated_at' => $now,
                         ]);
+                        $pushPayload = [
+                            'key' => $key,
+                            'organization_id' => $task->organization_id,
+                            'recipient_id' => $employee->id,
+                            'title' => $task->title,
+                            'body' => 'Assigned work is due. Review the task and update its status.',
+                            'task_id' => $task->id,
+                        ];
 
                         return 1;
                     }, 3);
+                    if ($pushPayload !== null) {
+                        app(FcmService::class)->dispatchNotification(
+                            $pushPayload['key'],
+                            $pushPayload['organization_id'],
+                            $pushPayload['recipient_id'],
+                            $pushPayload['title'],
+                            $pushPayload['body'],
+                            '/#communications/work',
+                            ['category' => 'assignment', 'task_id' => $pushPayload['task_id']],
+                        );
+                    }
                 }
             });
 

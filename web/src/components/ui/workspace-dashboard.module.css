@@ -71,6 +71,15 @@
 .avatar { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border: 3px solid var(--surface); border-radius: 50%; background: var(--well); color: var(--ink); font-size: .8rem; font-weight: 800; }
 .signOut { display: grid; place-items: center; width: 37px; height: 37px; min-height: 0; padding: 0; color: var(--ink); border: 1px solid var(--line); border-radius: 50%; background: var(--chrome); }
 .signOut:hover:enabled { background: var(--well); }
+.inboxTrigger { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 37px; padding: 0 12px; color: var(--ink); border: 1px solid var(--line); border-radius: 999px; background: var(--chrome); text-decoration: none; font-size: .8rem; font-weight: 760; white-space: nowrap; }
+.inboxTrigger:hover, .inboxTrigger[aria-current="page"] { background: var(--well); }
+.unreadBadge { display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; background: #1e6f4f; color: #fff; font-size: .71rem; font-weight: 800; line-height: 1; }
+.liveToast { position: fixed; right: 20px; bottom: 20px; z-index: 30; width: min(calc(100vw - 28px), 24rem); padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); box-shadow: 0 18px 36px -14px #101f1955; display: grid; gap: 8px; }
+.liveToast strong { font-size: .9rem; }
+.liveToast p { margin: 0; color: var(--muted); font-size: .83rem; line-height: 1.4; }
+.liveToastActions { display: flex; gap: 8px; flex-wrap: wrap; }
+.liveToastActions a, .liveToastActions button { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: .78rem; font-weight: 740; text-decoration: none; }
+.liveToastActions a { background: var(--accent); border-color: var(--accent); color: #fff; }
 .dock { position: fixed; z-index: 10; left: 20px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; padding: 7px; border-radius: 60px; background: var(--inverse); color: var(--on-inverse); box-shadow: 0 18px 35px -15px #161c16a0; }
 .dock a, .dock button { display: grid; place-items: center; width: 43px; height: 43px; min-height: 0; padding: 0; border: 1px solid transparent; border-radius: 50%; background: transparent; color: var(--soft-inverse); transition: background .25s, color .25s, transform .25s var(--ease-out); }
 .dock a:hover, .dock button:hover:enabled, .dock [data-active="true"] { background: #ffffff20; color: var(--on-inverse); }

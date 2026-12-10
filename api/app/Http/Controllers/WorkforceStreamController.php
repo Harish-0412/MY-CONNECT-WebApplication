@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use JsonException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -30,9 +31,9 @@ final class WorkforceStreamController
         $sessionId = $session->getId();
         $mfa = $session->get('identity.mfa') === true;
         $binding = [$employee->organization_id, $employee->id, $user->session_version];
-        $cursor = $this->resumeCursor($request->header('Last-Event-ID'), $binding);
+        [$cursor, $notifCursor] = $this->resumeCursors($request->header('Last-Event-ID'), $binding);
 
-        return response()->stream(function () use ($user, $session, $sessionId, $mfa, $binding, $cursor): void {
+        return response()->stream(function () use ($user, $session, $sessionId, $mfa, $binding, $cursor, $notifCursor): void {
             $ends = hrtime(true) + max(5, config('identity.stream_seconds')) * 1_000_000_000;
             $poll = max(100, config('identity.stream_poll_ms')) * 1000;
             $started = false;
@@ -47,7 +48,7 @@ final class WorkforceStreamController
                 }
 
                 // The shared user lock orders authorization and frame emission against version changes.
-                $authorized = DB::transaction(function () use ($user, $sessionId, $mfa, $binding, &$cursor, &$started, &$lastWrite): bool {
+                $authorized = DB::transaction(function () use ($user, $sessionId, $mfa, $binding, &$cursor, &$notifCursor, &$started, &$lastWrite): bool {
                     $current = User::whereKey($user->id)->sharedLock()->first();
                     if (! $current || $current->session_version !== $user->session_version || $current->email_verified_at === null
                         || $this->identity->revoked($sessionId)) {
@@ -60,8 +61,12 @@ final class WorkforceStreamController
                         return false;
                     }
                     $cursor ??= (int) $this->events->visibleTo($employee)->max('id');
+                    $notifCursor ??= (int) DB::table('notifications')
+                        ->where('organization_id', $employee->organization_id)
+                        ->where('recipient_employee_id', $employee->id)
+                        ->max('id');
                     if (! $started) {
-                        $this->frame('ready', [], $this->cursor($binding, $cursor));
+                        $this->frame('ready', [], $this->cursor($binding, $cursor, $notifCursor));
                         $lastWrite = hrtime(true);
                         $started = true;
                     }
@@ -72,7 +77,45 @@ final class WorkforceStreamController
                         $this->frame('workforce-change', [
                             'type' => $change->type, 'employee_id' => $change->employee_id,
                             'occurred_at' => Carbon::parse($change->occurred_at, 'UTC')->toISOString(),
-                        ], $this->cursor($binding, $cursor));
+                        ], $this->cursor($binding, $cursor, $notifCursor));
+                        $lastWrite = hrtime(true);
+                    }
+
+                    $notifications = DB::table('notifications as n')
+                        ->leftJoin('employees as se', 'se.id', '=', 'n.sender_employee_id')
+                        ->leftJoin('users as su', 'su.id', '=', 'se.user_id')
+                        ->where('n.organization_id', $employee->organization_id)
+                        ->where('n.recipient_employee_id', $employee->id)
+                        ->where('n.id', '>', $notifCursor)
+                        ->whereIn('n.status', ['pending', 'delivered'])
+                        ->orderBy('n.id')
+                        ->limit(20)
+                        ->get([
+                            'n.id',
+                            'n.notification_key',
+                            'n.category',
+                            'n.title',
+                            'n.body',
+                            'n.action_url',
+                            'n.sender_employee_id',
+                            'n.thread_key',
+                            'su.name as sender_name',
+                            'se.role as sender_role',
+                        ]);
+
+                    foreach ($notifications as $notification) {
+                        $notifCursor = (int) $notification->id;
+                        $this->frame('notification-received', [
+                            'id' => $notification->notification_key,
+                            'category' => $notification->category,
+                            'title' => $notification->title,
+                            'body' => Str::limit($notification->body, 180, '…'),
+                            'action_url' => $notification->action_url,
+                            'sender_employee_id' => $notification->sender_employee_id,
+                            'sender_name' => $notification->sender_name,
+                            'sender_role' => $notification->sender_role,
+                            'thread_key' => $notification->thread_key,
+                        ], $this->cursor($binding, $cursor, $notifCursor));
                         $lastWrite = hrtime(true);
                     }
 
@@ -98,23 +141,32 @@ final class WorkforceStreamController
         ]);
     }
 
-    private function cursor(array $binding, int $id): string
+    private function cursor(array $binding, int $id, int $notifId): string
     {
-        return Crypt::encryptString(json_encode([$binding, $id], JSON_THROW_ON_ERROR));
+        return Crypt::encryptString(json_encode([$binding, $id, $notifId], JSON_THROW_ON_ERROR));
     }
 
-    private function resumeCursor(?string $header, array $binding): ?int
+    /**
+     * @return array{0: ?int, 1: ?int}
+     */
+    private function resumeCursors(?string $header, array $binding): array
     {
         if ($header === null || strlen($header) > 2048) {
-            return null;
+            return [null, null];
         }
         try {
             $data = json_decode(Crypt::decryptString($header), true, flags: JSON_THROW_ON_ERROR);
         } catch (DecryptException|JsonException) {
-            return null;
+            return [null, null];
         }
 
-        return ($data[0] ?? null) === $binding && is_int($data[1] ?? null) && $data[1] >= 0 ? $data[1] : null;
+        if (($data[0] ?? null) !== $binding || ! is_int($data[1] ?? null) || $data[1] < 0) {
+            return [null, null];
+        }
+
+        $notifId = isset($data[2]) && is_int($data[2]) && $data[2] >= 0 ? $data[2] : null;
+
+        return [$data[1], $notifId];
     }
 
     private function frame(string $name, array $payload, ?string $cursor = null): void

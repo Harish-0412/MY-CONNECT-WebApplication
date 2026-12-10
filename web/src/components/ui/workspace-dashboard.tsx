@@ -31,7 +31,7 @@ const navigation: NavigationItem[] = [
   { id: "imports", label: "Spreadsheet import", icon: FileUp, permission: "crm.import", hidden: true },
   { id: "assignments", label: "Assignment queue", icon: ListChecks, permission: "crm.assign", hidden: true },
   { id: "privacy", label: "Privacy requests", icon: Lock, permission: "privacy.read" },
-  { id: "communications", label: "Work & communications", icon: Bell, permission: "notification.read" },
+  { id: "communications", label: "Inbox & messages", icon: Bell, permission: "notification.read" },
   { id: "administrators", label: "Administrators", icon: ShieldCheck, permission: "governance.manage" },
   { id: "audit", label: "Privileged audit", icon: BookOpen, permission: "governance.audit.read" },
   { id: "catalog", label: "CRM settings", icon: Settings2, permission: "crm.intake" },
@@ -63,10 +63,11 @@ export function workspaceSection(hash: string, permissions: EmployeeSession["per
   return permittedNavigation(permissions).find(({ id }) => id === section)?.id ?? "workspace";
 }
 
-export default function WorkspaceDashboard({ session, active, pending, signOut, preview, children }: {
+export default function WorkspaceDashboard({ session, active, pending, unreadCount = 0, signOut, preview, children }: {
   session: EmployeeSession;
   active: WorkspaceSection;
   pending: boolean;
+  unreadCount?: number;
   signOut: () => void;
   preview?: ReactNode;
   children: ReactNode;
@@ -119,6 +120,13 @@ export default function WorkspaceDashboard({ session, active, pending, signOut, 
             </nav>
           </LayoutGroup>
           <div className={styles.account}>
+            {session.permissions.includes("notification.read") && (
+              <Link href="/#communications/inbox" className={styles.inboxTrigger} aria-current={active === "communications" ? "page" : undefined} title="Open Inbox & Messages">
+                <Bell size={15} aria-hidden="true" />
+                <span>Inbox</span>
+                {unreadCount > 0 && <span className={styles.unreadBadge} aria-label={`${unreadCount} unread notifications`}>{unreadCount > 99 ? "99+" : unreadCount}</span>}
+              </Link>
+            )}
             <div className={styles.accountIdentity} title={session.name}>
               <span className={styles.avatar} aria-hidden="true">{initials}</span>
               <div><strong>{session.name}</strong><small>{roleLabels[session.role]}</small></div>
@@ -142,6 +150,7 @@ export default function WorkspaceDashboard({ session, active, pending, signOut, 
           <nav aria-label="All workspace sections">
             {moreLinks.map(({ id, label, icon: Icon }) => <Link key={id} href={hrefFor(id)} onClick={() => drawer.current?.close()} aria-current={active === id ? "page" : undefined}>
               <Icon size={18} aria-hidden="true" />{label}
+              {id === "communications" && unreadCount > 0 && <span className={styles.unreadBadge}>{unreadCount}</span>}
             </Link>)}
             <button type="button" onClick={toggleTheme}>{dark ? <Sun size={18} /> : <Moon size={18} />}{dark ? "Light theme" : "Dark theme"}</button>
           </nav>

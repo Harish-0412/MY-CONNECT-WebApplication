@@ -60,6 +60,7 @@ final class ExotelProvider implements TelephonyProvider
             'From' => $request['from'],
             'To' => $request['to'],
             'CallerId' => $request['caller_id'],
+            'CallType' => 'trans',
             'CustomField' => $request['custom_field'] ?? $request['request_id'],
             'Record' => ($request['record'] ?? false) ? 'true' : 'false',
         ];

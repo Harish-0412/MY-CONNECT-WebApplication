@@ -6,6 +6,7 @@ use App\Crm\ContactPhones;
 use App\Identity\PrivilegedAudit;
 use App\Identity\WorkforceAccess;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
@@ -372,7 +373,7 @@ final class CallService
         $session = $this->scopedSessions($actor)->where('call_sessions.id', $callId)->firstOrFail(['call_sessions.*']);
         $provider = $this->telephony->driver($session->provider);
 
-        $syntheticRequest = \Illuminate\Http\Request::create('/api/v1/telephony/webhooks/'.$session->provider, 'POST', [
+        $syntheticRequest = Request::create('/api/v1/telephony/webhooks/'.$session->provider, 'POST', [
             'event_id' => $input['event_id'] ?? ('sim-'.Str::ulid()),
             'call_id' => $session->provider_call_id,
             'request_id' => $session->request_id,

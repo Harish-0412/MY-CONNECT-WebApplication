@@ -1,9 +1,9 @@
 <?php
 
 use App\Crm\ContactPhones;
-use App\Jobs\InfrastructureProbe;
 use App\Jobs\DeliverDueSchedules;
 use App\Jobs\DeliverTaskReminders;
+use App\Jobs\InfrastructureProbe;
 use App\Jobs\ProcessEscalations;
 use App\Jobs\ProcessNotificationRetries;
 use App\Jobs\ReconcileStaleCalls;
@@ -26,7 +26,7 @@ Artisan::command('crm:reindex-phones {organization}', function (ContactPhones $p
 Schedule::call(fn () => Cache::put('phase0:scheduler', now()->toIso8601String(), now()->addMinutes(3)))
     ->name('phase0-scheduler-heartbeat')->everyMinute();
 
-Schedule::job(new ReconcileStaleCalls())->name('telephony-reconcile-stale-calls')->everyMinute();
+Schedule::job(new ReconcileStaleCalls)->name('telephony-reconcile-stale-calls')->everyMinute();
 
 Artisan::command('telephony:reconcile {--limit=50}', function (CallLifecycleService $lifecycle): int {
     $result = $lifecycle->reconcileStaleCalls((int) $this->option('limit'));

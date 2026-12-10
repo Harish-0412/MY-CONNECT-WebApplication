@@ -2,8 +2,8 @@
 
 namespace App\Telephony;
 
-use App\Identity\WorkforceAccess;
 use App\Identity\PrivilegedAudit;
+use App\Identity\WorkforceAccess;
 use App\Workflow\TaskWorkflow;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;

@@ -57,6 +57,7 @@ class RetryPolicy
         }
 
         $retryOn = $policy['retry_on_statuses'] ?? ['failed', 'bounced', 'timeout'];
+
         return in_array($status, $retryOn, true);
     }
 

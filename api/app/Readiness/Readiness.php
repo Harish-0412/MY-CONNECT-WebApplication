@@ -138,8 +138,8 @@ final class Readiness
             $files = count(glob(database_path('migrations/*.php')) ?: []);
 
             return $applied >= $files
-                ? ['pass', "Connection ".config('database.default')." answered. {$applied} migrations applied."]
-                : ['fail', "Connection ".config('database.default')." answered. ".($files - $applied).' migration(s) not applied.'];
+                ? ['pass', 'Connection '.config('database.default')." answered. {$applied} migrations applied."]
+                : ['fail', 'Connection '.config('database.default').' answered. '.($files - $applied).' migration(s) not applied.'];
         });
     }
 
@@ -397,8 +397,7 @@ final class Readiness
     {
         return match ($name) {
             'TELEPHONY_PROVIDER' => config('readiness.telephony.provider'),
-            'EXOTEL_SUBDOMAIN', 'EXOTEL_ACCOUNT_SID', 'EXOTEL_API_KEY', 'EXOTEL_API_TOKEN' =>
-                config('readiness.telephony.exotel.'.Str::after($name, 'EXOTEL_')),
+            'EXOTEL_SUBDOMAIN', 'EXOTEL_ACCOUNT_SID', 'EXOTEL_API_KEY', 'EXOTEL_API_TOKEN' => config('readiness.telephony.exotel.'.Str::after($name, 'EXOTEL_')),
             'EXOTEL_TEST_NUMBERS' => config('readiness.telephony.exotel.numbers'),
             'DB_CONNECTION' => config('database.default'),
             'DB_HOST' => config('database.connections.'.config('database.default').'.host'),

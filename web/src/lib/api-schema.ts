@@ -909,6 +909,92 @@ export interface paths {
         patch: operations["updateOrganization"];
         trace?: never;
     };
+    "/api/v1/organization/bulk-setup/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the organization and workforce bulk setup template */
+        get: operations["organizationBulkSetupTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/bulk-setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List bulk organization setup batches */
+        get: operations["organizationBulkSetupBatches"];
+        put?: never;
+        /** Upload and preview a CSV or XLSX organization and workforce setup spreadsheet */
+        post: operations["organizationBulkSetupPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/bulk-setup/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one bulk setup batch */
+        get: operations["organizationBulkSetupBatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/bulk-setup/{id}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read parsed rows of a bulk setup preview */
+        get: operations["organizationBulkSetupRows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/bulk-setup/{id}/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Load validated organization structure and workers into the database */
+        post: operations["organizationBulkSetupCommit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization/{kind}": {
         parameters: {
             query?: never;
@@ -2211,6 +2297,99 @@ export interface components {
             contact_name?: string | null;
             call_session_id?: string | null;
         };
+        OrganizationBulkSetupTotals: {
+            total: number;
+            accepted: number;
+            update: number;
+            structure_only: number;
+            unchanged: number;
+            duplicate: number;
+            rejected: number;
+        };
+        OrganizationBulkSetupSummary: {
+            branches_to_create: number;
+            departments_to_create: number;
+            teams_to_create: number;
+            workers_to_invite: number;
+            workers_to_update: number;
+        };
+        OrganizationBulkSetupResult: {
+            branches_created: number;
+            branches_updated: number;
+            departments_created: number;
+            departments_updated: number;
+            teams_created: number;
+            teams_updated: number;
+            workers_invited: number;
+            workers_updated: number;
+            skipped: number;
+            total_rows: number;
+        };
+        OrganizationBulkSetupInvitation: {
+            employee_id: string;
+            name: string;
+            /** Format: email */
+            email: string;
+            role: components["schemas"]["Role"];
+            invitation_token: string;
+        };
+        OrganizationBulkSetupBatch: {
+            id: string;
+            filename: string;
+            /** @enum {string} */
+            format: "csv" | "xlsx";
+            /** @enum {string} */
+            status: "preview" | "committed" | "expired";
+            totals: components["schemas"]["OrganizationBulkSetupTotals"];
+            summary?: components["schemas"]["OrganizationBulkSetupSummary"] | null;
+            result?: components["schemas"]["OrganizationBulkSetupResult"] | null;
+            expires_at: string;
+            committed_at?: string | null;
+            created_at?: string | null;
+            created_by_name?: string | null;
+        };
+        OrganizationBulkSetupRowPayload: {
+            branch?: string | null;
+            branch_location?: string | null;
+            branch_description?: string | null;
+            branch_capacity?: number | null;
+            branch_admin_email?: string | null;
+            department?: string | null;
+            department_description?: string | null;
+            department_leader_email?: string | null;
+            team?: string | null;
+            team_description?: string | null;
+            team_capacity?: number | null;
+            team_leader_email?: string | null;
+            worker_name?: string | null;
+            worker_email?: string | null;
+            role?: components["schemas"]["Role"] | null;
+            call_endpoint?: string | null;
+            extension?: string | null;
+            restrictions?: {
+                scope?: string;
+                mfa_required?: boolean;
+                denied_permissions?: string[];
+                rules?: string[];
+                summary?: string;
+            } | null;
+            access_points?: string[];
+            notes?: string | null;
+        };
+        OrganizationBulkSetupRow: {
+            id: string;
+            row_number: number;
+            /** @enum {string} */
+            status: "accepted" | "update" | "structure_only" | "unchanged" | "duplicate" | "rejected";
+            /** @enum {string} */
+            action: "create_worker" | "update_worker" | "create_structure" | "skip";
+            employee_id?: string | null;
+            branch_id?: string | null;
+            department_id?: string | null;
+            team_id?: string | null;
+            errors: string[];
+            payload?: components["schemas"]["OrganizationBulkSetupRowPayload"] | null;
+        };
     };
     responses: {
         /** @description Next step after Firebase identity verification */
@@ -2841,6 +3020,10 @@ export interface operations {
                             /** Format: email */
                             email: string;
                             endpoint: string | null;
+                            restrictions?: {
+                                [key: string]: unknown;
+                            } | null;
+                            access_points?: string[];
                             memberships: components["schemas"]["EmployeeMembership"][];
                         };
                     };
@@ -3939,6 +4122,192 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    organizationBulkSetupTemplate: {
+        parameters: {
+            query?: {
+                format?: "csv" | "xlsx";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV or XLSX template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    organizationBulkSetupBatches: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bulk setup batches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrganizationBulkSetupBatch"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    organizationBulkSetupPreview: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: uuid */
+                    request_id: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Replayed preview batch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrganizationBulkSetupBatch"] & {
+                            replayed: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Created preview batch */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrganizationBulkSetupBatch"] & {
+                            replayed: boolean;
+                        };
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    organizationBulkSetupBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bulk setup batch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrganizationBulkSetupBatch"] & {
+                            expired: boolean;
+                        };
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    organizationBulkSetupRows: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Parsed bulk setup rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrganizationBulkSetupRow"][];
+                        meta: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    organizationBulkSetupCommit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description URL-decoded value of the separate XSRF-TOKEN cookie. */
+                "X-XSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Committed bulk setup result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrganizationBulkSetupBatch"] & {
+                            replayed: boolean;
+                            invitations?: components["schemas"]["OrganizationBulkSetupInvitation"][];
+                        };
+                    };
+                };
             };
             default: components["responses"]["Error"];
         };

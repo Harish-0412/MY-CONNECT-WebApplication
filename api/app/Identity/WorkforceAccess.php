@@ -65,7 +65,28 @@ final class WorkforceAccess
             return $base;
         }
 
-        return array_merge($base, ['crm.read', 'notification.read', 'schedule.read', 'telephony.read', 'telephony.call', 'telephony.manual_dial'], match ($employee->role) {
+        $allowed = $this->rolePermissions($employee->role);
+        $accessPoints = $this->decodeJson($employee->access_points ?? null);
+        if (is_array($accessPoints) && $accessPoints !== []) {
+            $filtered = array_values(array_intersect($allowed, array_map('strval', $accessPoints)));
+            $allowed = in_array('workspace.read', $filtered, true) ? $filtered : array_values(array_unique(array_merge(['workspace.read'], $filtered)));
+        }
+        $restrictions = $this->decodeJson($employee->restrictions ?? null);
+        $denied = is_array($restrictions['denied_permissions'] ?? null)
+            ? array_map('strval', $restrictions['denied_permissions'])
+            : [];
+        if ($denied !== []) {
+            $allowed = array_values(array_diff($allowed, array_diff($denied, ['workspace.read'])));
+        }
+
+        return $allowed;
+    }
+
+    public function rolePermissions(string $role): array
+    {
+        $base = ['workspace.read', 'directory.read', 'crm.read', 'notification.read', 'schedule.read', 'telephony.read', 'telephony.call', 'telephony.manual_dial'];
+
+        return array_merge($base, match ($role) {
             'super_admin' => ['structure.read', 'organization.manage', 'branches.manage', 'teams.manage',
                 'workforce.manage', 'governance.manage', 'governance.audit.read', 'crm.intake',
                 'crm.import', 'crm.assign', 'privacy.read', 'privacy.manage',
@@ -79,6 +100,58 @@ final class WorkforceAccess
                 'telephony.dispositions.resolve', 'telephony.tasks.manage'],
             default => [],
         });
+    }
+
+    public function allKnownPermissions(): array
+    {
+        return $this->rolePermissions('super_admin');
+    }
+
+    public function defaultRestrictions(string $role, ?string $branchName = null, ?string $teamName = null): array
+    {
+        $all = $this->allKnownPermissions();
+        $allowed = $this->rolePermissions($role);
+        $denied = array_values(array_diff($all, $allowed));
+
+        return match ($role) {
+            'super_admin' => [
+                'scope' => 'organization_wide',
+                'mfa_required' => true,
+                'denied_permissions' => [],
+                'summary' => 'Organization-wide access; MFA required; full structure, workforce, governance, CRM, and telephony controls.',
+            ],
+            'branch_admin' => [
+                'scope' => 'branch_only',
+                'mfa_required' => true,
+                'denied_permissions' => $denied,
+                'summary' => ($branchName ? "Branch-scoped ($branchName); " : 'Branch-scoped; ').'MFA required; cannot create branches, manage Super Admins, or read cross-branch data.',
+            ],
+            'team_leader' => [
+                'scope' => 'team_only',
+                'mfa_required' => false,
+                'denied_permissions' => $denied,
+                'summary' => ($branchName || $teamName ? 'Team-scoped ('.implode(' / ', array_filter([$branchName, $teamName])).'); ' : 'Team-scoped; ').'Cannot manage organization structure, employees, CRM imports, or privacy requests.',
+            ],
+            default => [
+                'scope' => 'own_work_only',
+                'mfa_required' => false,
+                'denied_permissions' => $denied,
+                'summary' => ($branchName || $teamName ? 'Own-work only ('.implode(' / ', array_filter([$branchName, $teamName])).'); ' : 'Own-work only; ').'Limited to assigned leads, calls, schedules, and own directory profile.',
+            ],
+        };
+    }
+
+    private function decodeJson(mixed $value): mixed
+    {
+        if (is_array($value)) {
+            return $value;
+        }
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+        $decoded = json_decode($value, true);
+
+        return is_array($decoded) ? $decoded : null;
     }
 
     public function authorize(stdClass $employee, string $permission): stdClass

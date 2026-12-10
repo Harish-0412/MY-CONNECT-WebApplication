@@ -62,10 +62,20 @@ final class EmployeeController
         if ($actor->branch_id !== null) {
             $history = $history->where('branch_id', $actor->branch_id)->values();
         }
+        $branchName = $record->branch_id ? DB::table('branches')->where('id', $record->branch_id)->value('name') : null;
+        $teamName = $record->team_id ? DB::table('teams')->where('id', $record->team_id)->value('name') : null;
+        $storedRestrictions = isset($record->restrictions) && is_string($record->restrictions)
+            ? json_decode($record->restrictions, true)
+            : null;
+        $restrictions = is_array($storedRestrictions)
+            ? $storedRestrictions
+            : $this->access->defaultRestrictions($record->role, $branchName, $teamName);
 
         return response()->json(['data' => $this->summary($record) + [
             'email' => $user->email,
             'endpoint' => $record->endpoint === null ? null : Crypt::decryptString($record->endpoint),
+            'restrictions' => $restrictions,
+            'access_points' => $this->access->permissions($record),
             'memberships' => $history->map(fn ($entry) => [
                 ...((array) $entry),
                 'started_at' => Carbon::parse($entry->started_at, 'UTC')->toISOString(),

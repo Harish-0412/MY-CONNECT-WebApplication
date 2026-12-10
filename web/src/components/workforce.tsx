@@ -221,6 +221,12 @@ const Workforce = forwardRef<WorkforceHandle, WorkforceProps>(function Workforce
               <dl className={styles.metaGrid}>
                 <div><dt>Status</dt><dd>{statusLabels[detail.status]}</dd></div>
                 <div><dt>Extension</dt><dd>{detail.extension ?? "Unassigned"}</dd></div>
+                {detail.restrictions && typeof detail.restrictions.summary === "string" && (
+                  <div><dt>Restrictions</dt><dd>{detail.restrictions.summary}</dd></div>
+                )}
+                {detail.access_points && detail.access_points.length > 0 && (
+                  <div><dt>Access points</dt><dd>{detail.access_points.join(", ")}</dd></div>
+                )}
               </dl>
               {detail.memberships.length > 0 && (
                 <div className={styles.history}>

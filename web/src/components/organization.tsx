@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Filter, Layers3, Mail, MapPin, Plus, Search, UserPlus, Users, X } from "lucide-react";
+import { Building2, FileSpreadsheet, Filter, Layers3, Mail, MapPin, Plus, Search, UserPlus, Users, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   api,
@@ -13,6 +13,7 @@ import {
 } from "../lib/api";
 import { roleLabels } from "../lib/workspace-labels";
 import { Feedback, usePanel } from "./management-panel";
+import OrganizationBulkSetupPanel from "./organization-bulk-setup";
 import styles from "./organization.module.css";
 
 const singular: Record<StructureKind, string> = { branches: "branch", departments: "department", teams: "team" };
@@ -146,6 +147,12 @@ export default function Organization({
               Employee management
             </a>
           )}
+          {permissions.includes("organization.manage") && (
+            <a href="#bulk-setup" className={styles.jumpLink}>
+              <FileSpreadsheet size={15} aria-hidden="true" />
+              Bulk spreadsheet setup
+            </a>
+          )}
           {structure && permissions.includes("organization.manage") && (
             <button
               type="button"
@@ -271,6 +278,16 @@ export default function Organization({
             })}
           </div>
         </div>
+      )}
+
+      {permissions.includes("organization.manage") && (
+        <OrganizationBulkSetupPanel
+          onSessionExpired={onSessionExpired}
+          onCommitted={() => {
+            panel.refresh();
+            onChanged();
+          }}
+        />
       )}
 
       {canReadDirectory && onDirectoryPage && (

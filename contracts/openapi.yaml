@@ -420,6 +420,12 @@ paths:
                         properties:
                           email: { type: string, format: email }
                           endpoint: { type: [string, 'null'] }
+                          restrictions:
+                            type: [object, 'null']
+                            additionalProperties: true
+                          access_points:
+                            type: array
+                            items: { type: string }
                           memberships:
                             type: array
                             items: { $ref: '#/components/schemas/EmployeeMembership' }
@@ -1170,6 +1176,154 @@ paths:
             schema: { $ref: '#/components/schemas/OrganizationSettings' }
       responses:
         '204': { description: Update organization settings }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/organization/bulk-setup/template:
+    get:
+      operationId: organizationBulkSetupTemplate
+      summary: Download the organization and workforce bulk setup template
+      parameters:
+        - { name: format, in: query, schema: { type: string, enum: [csv, xlsx] } }
+      responses:
+        '200':
+          description: CSV or XLSX template
+          content:
+            text/csv:
+              schema: { type: string }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/organization/bulk-setup:
+    get:
+      operationId: organizationBulkSetupBatches
+      summary: List bulk organization setup batches
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+      responses:
+        '200':
+          description: Bulk setup batches
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/OrganizationBulkSetupBatch' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: organizationBulkSetupPreview
+      summary: Upload and preview a CSV or XLSX organization and workforce setup spreadsheet
+      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [request_id, file]
+              properties:
+                request_id: { type: string, format: uuid }
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Replayed preview batch
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - { $ref: '#/components/schemas/OrganizationBulkSetupBatch' }
+                      - type: object
+                        required: [replayed]
+                        properties:
+                          replayed: { type: boolean }
+        '201':
+          description: Created preview batch
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - { $ref: '#/components/schemas/OrganizationBulkSetupBatch' }
+                      - type: object
+                        required: [replayed]
+                        properties:
+                          replayed: { type: boolean }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/organization/bulk-setup/{id}:
+    get:
+      operationId: organizationBulkSetupBatch
+      summary: Read one bulk setup batch
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Bulk setup batch
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - { $ref: '#/components/schemas/OrganizationBulkSetupBatch' }
+                      - type: object
+                        required: [expired]
+                        properties:
+                          expired: { type: boolean }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/organization/bulk-setup/{id}/rows:
+    get:
+      operationId: organizationBulkSetupRows
+      summary: Read parsed rows of a bulk setup preview
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Page' }
+      responses:
+        '200':
+          description: Parsed bulk setup rows
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/OrganizationBulkSetupRow' } }
+                  meta: { $ref: '#/components/schemas/Pagination' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/organization/bulk-setup/{id}/commit:
+    post:
+      operationId: organizationBulkSetupCommit
+      summary: Load validated organization structure and workers into the database
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      responses:
+        '200':
+          description: Committed bulk setup result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - { $ref: '#/components/schemas/OrganizationBulkSetupBatch' }
+                      - type: object
+                        required: [replayed]
+                        properties:
+                          replayed: { type: boolean }
+                          invitations:
+                            type: array
+                            items: { $ref: '#/components/schemas/OrganizationBulkSetupInvitation' }
         default: { $ref: '#/components/responses/Error' }
   /api/v1/organization/{kind}:
     parameters: [{ $ref: '#/components/parameters/StructureKind' }]
@@ -3019,3 +3173,117 @@ components:
         contact_id: { type: [string, 'null'] }
         contact_name: { type: [string, 'null'] }
         call_session_id: { type: [string, 'null'] }
+    OrganizationBulkSetupTotals:
+      type: object
+      required: [total, accepted, update, structure_only, unchanged, duplicate, rejected]
+      properties:
+        total: { type: integer }
+        accepted: { type: integer }
+        update: { type: integer }
+        structure_only: { type: integer }
+        unchanged: { type: integer }
+        duplicate: { type: integer }
+        rejected: { type: integer }
+    OrganizationBulkSetupSummary:
+      type: object
+      required: [branches_to_create, departments_to_create, teams_to_create, workers_to_invite, workers_to_update]
+      properties:
+        branches_to_create: { type: integer }
+        departments_to_create: { type: integer }
+        teams_to_create: { type: integer }
+        workers_to_invite: { type: integer }
+        workers_to_update: { type: integer }
+    OrganizationBulkSetupResult:
+      type: object
+      required: [branches_created, branches_updated, departments_created, departments_updated, teams_created, teams_updated, workers_invited, workers_updated, skipped, total_rows]
+      properties:
+        branches_created: { type: integer }
+        branches_updated: { type: integer }
+        departments_created: { type: integer }
+        departments_updated: { type: integer }
+        teams_created: { type: integer }
+        teams_updated: { type: integer }
+        workers_invited: { type: integer }
+        workers_updated: { type: integer }
+        skipped: { type: integer }
+        total_rows: { type: integer }
+    OrganizationBulkSetupInvitation:
+      type: object
+      required: [employee_id, name, email, role, invitation_token]
+      properties:
+        employee_id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+        invitation_token: { type: string }
+    OrganizationBulkSetupBatch:
+      type: object
+      required: [id, filename, format, status, totals, expires_at]
+      properties:
+        id: { type: string }
+        filename: { type: string }
+        format: { type: string, enum: [csv, xlsx] }
+        status: { type: string, enum: [preview, committed, expired] }
+        totals: { $ref: '#/components/schemas/OrganizationBulkSetupTotals' }
+        summary:
+          anyOf:
+            - $ref: '#/components/schemas/OrganizationBulkSetupSummary'
+            - type: 'null'
+        result:
+          anyOf:
+            - $ref: '#/components/schemas/OrganizationBulkSetupResult'
+            - type: 'null'
+        expires_at: { type: string }
+        committed_at: { type: [string, 'null'] }
+        created_at: { type: [string, 'null'] }
+        created_by_name: { type: [string, 'null'] }
+    OrganizationBulkSetupRowPayload:
+      type: object
+      properties:
+        branch: { type: [string, 'null'] }
+        branch_location: { type: [string, 'null'] }
+        branch_description: { type: [string, 'null'] }
+        branch_capacity: { type: [integer, 'null'] }
+        branch_admin_email: { type: [string, 'null'] }
+        department: { type: [string, 'null'] }
+        department_description: { type: [string, 'null'] }
+        department_leader_email: { type: [string, 'null'] }
+        team: { type: [string, 'null'] }
+        team_description: { type: [string, 'null'] }
+        team_capacity: { type: [integer, 'null'] }
+        team_leader_email: { type: [string, 'null'] }
+        worker_name: { type: [string, 'null'] }
+        worker_email: { type: [string, 'null'] }
+        role:
+          anyOf:
+            - $ref: '#/components/schemas/Role'
+            - type: 'null'
+        call_endpoint: { type: [string, 'null'] }
+        extension: { type: [string, 'null'] }
+        restrictions:
+          type: [object, 'null']
+          properties:
+            scope: { type: string }
+            mfa_required: { type: boolean }
+            denied_permissions: { type: array, items: { type: string } }
+            rules: { type: array, items: { type: string } }
+            summary: { type: string }
+        access_points: { type: array, items: { type: string } }
+        notes: { type: [string, 'null'] }
+    OrganizationBulkSetupRow:
+      type: object
+      required: [id, row_number, status, action, errors]
+      properties:
+        id: { type: string }
+        row_number: { type: integer }
+        status: { type: string, enum: [accepted, update, structure_only, unchanged, duplicate, rejected] }
+        action: { type: string, enum: [create_worker, update_worker, create_structure, skip] }
+        employee_id: { type: [string, 'null'] }
+        branch_id: { type: [string, 'null'] }
+        department_id: { type: [string, 'null'] }
+        team_id: { type: [string, 'null'] }
+        errors: { type: array, items: { type: string } }
+        payload:
+          anyOf:
+            - $ref: '#/components/schemas/OrganizationBulkSetupRowPayload'
+            - type: 'null'

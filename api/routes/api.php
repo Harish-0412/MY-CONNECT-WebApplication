@@ -10,6 +10,7 @@ use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\GovernanceController;
 use App\Http\Controllers\IdentityController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OrganizationBulkSetupController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\ReadinessController;
@@ -97,6 +98,14 @@ Route::prefix('v1')->group(function (): void {
         Route::prefix('organization')->middleware(RequireIdentitySession::class.':workforce')->group(function (): void {
             Route::get('/', [OrganizationController::class, 'index']);
             Route::patch('/', [OrganizationController::class, 'settings']);
+            Route::prefix('bulk-setup')->controller(OrganizationBulkSetupController::class)->group(function (): void {
+                Route::get('/template', 'template');
+                Route::get('/', 'index');
+                Route::post('/', 'store')->middleware('throttle:30,1');
+                Route::get('/{id}', 'show');
+                Route::get('/{id}/rows', 'rows');
+                Route::post('/{id}/commit', 'commit');
+            });
             Route::controller(OrganizationController::class)->where(['kind' => 'branches|departments|teams'])->group(function (): void {
                 Route::post('/{kind}', 'create');
                 Route::get('/{kind}/{id}', 'show');

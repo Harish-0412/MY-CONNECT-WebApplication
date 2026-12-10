@@ -1,4 +1,4 @@
-import type { AuditEntry, CrmAttribution, CrmCatalogItem, CrmContact, CrmLeadProfile, EmployeeDetails, EmployeeSession, Role, Structure, StructureItem, WorkspaceDashboard } from "./api";
+import type { AuditEntry, CrmAttribution, CrmCatalogItem, CrmContact, CrmLeadProfile, EmployeeDetails, EmployeeSession, OrganizationBulkSetupBatch, OrganizationBulkSetupRow, Role, Structure, StructureItem, WorkspaceDashboard } from "./api";
 import { defaultEmployee, fixtureEmployees, organization as fixtureOrganization } from "./fixture";
 import fixture from "../../../fixtures/phase0.json";
 
@@ -56,6 +56,7 @@ const audit: AuditEntry[] = [{ id: "sample-audit", actor_employee_id: "anika", a
   target_employee_id: "tara", target_type: "employee", target_id: "tara", reason: "Sample employee offboarding", occurred_at: ago(14),
   scope: { organization_id: structure.organization.id, branch_id: "bengaluru", team_id: "blr-intake" },
 }];
+const bulkSetupBatches: (OrganizationBulkSetupBatch & { rows: OrganizationBulkSetupRow[] })[] = [];
 let selected: string | null = defaultEmployee;
 
 function data(payload: unknown, status = 200) { return Response.json({ data: payload }, { status }); }
@@ -114,7 +115,74 @@ function recordAudit(actor: Employee, action: string, target: AuditEntry["target
   });
 }
 
-function structureResponse(actor: Employee, method: string, [kind, target]: string[], input: Input) {
+function stripRows(batch: OrganizationBulkSetupBatch & { rows: OrganizationBulkSetupRow[] }): OrganizationBulkSetupBatch {
+  return {
+    id: batch.id,
+    filename: batch.filename,
+    format: batch.format,
+    status: batch.status,
+    totals: batch.totals,
+    summary: batch.summary,
+    result: batch.result,
+    expires_at: batch.expires_at,
+    committed_at: batch.committed_at,
+    created_at: batch.created_at,
+    created_by_name: batch.created_by_name,
+  };
+}
+
+function bulkSetupResponse(actor: Employee, method: string, parts: string[], page: number, body: RequestInit["body"]) {
+  if (actor.role !== "super_admin") return missing();
+  const [, batchId, sub] = parts;
+  if (!batchId && method === "GET") {
+    return Response.json(pageOf(bulkSetupBatches.map(stripRows), page));
+  }
+  if (!batchId && method === "POST") {
+    const file = body instanceof FormData ? body.get("file") : null;
+    const filename = file instanceof File ? file.name : "organization-setup.csv";
+    const batch: OrganizationBulkSetupBatch & { rows: OrganizationBulkSetupRow[] } = {
+      id: id(),
+      filename,
+      format: filename.toLowerCase().endsWith(".xlsx") ? "xlsx" : "csv",
+      status: "preview",
+      totals: { total: 1, accepted: 1, update: 0, structure_only: 0, unchanged: 0, duplicate: 0, rejected: 0 },
+      summary: { branches_to_create: 1, departments_to_create: 1, teams_to_create: 1, workers_to_invite: 1, workers_to_update: 0 },
+      result: null,
+      expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+      created_at: ago(0),
+      created_by_name: actor.name,
+      rows: [{
+        id: id(), row_number: 2, status: "accepted", action: "create_worker", errors: [],
+        payload: {
+          branch: "Sample Hub", department: "Operations", team: "Support Team",
+          worker_name: "Sample Worker", worker_email: "sample@example.test", role: "employee",
+          call_endpoint: "+919876543210", extension: "4310",
+          restrictions: { scope: "own_work_only", mfa_required: false, denied_permissions: ["branches.manage"], summary: "Own-work only" },
+          access_points: ["workspace.read", "directory.read", "crm.read", "telephony.call"],
+        },
+      }],
+    };
+    bulkSetupBatches.unshift(batch);
+    return data({ ...stripRows(batch), replayed: false }, 201);
+  }
+  const batch = bulkSetupBatches.find((item) => item.id === batchId);
+  if (!batch) return missing();
+  if (sub === "rows" && method === "GET") return Response.json(pageOf(batch.rows, page));
+  if (sub === "commit" && method === "POST") {
+    if (batch.status === "committed") return data({ ...batch, replayed: true });
+    batch.status = "committed";
+    batch.committed_at = ago(0);
+    batch.result = {
+      branches_created: 1, branches_updated: 0, departments_created: 1, departments_updated: 0,
+      teams_created: 1, teams_updated: 0, workers_invited: 1, workers_updated: 0, skipped: 0, total_rows: batch.rows.length,
+    };
+    return data({ ...batch, replayed: false, invitations: [] });
+  }
+  return data({ ...batch, expired: false });
+}
+
+function structureResponse(actor: Employee, method: string, [kind, target]: string[], input: Input, parts: string[], page: number, body: RequestInit["body"]) {
+  if (kind === "bulk-setup") return bulkSetupResponse(actor, method, parts, page, body);
   if (!permissions[actor.role].includes("structure.read")) return missing();
   if (method === "GET" && !kind) return data(scopedStructure(actor));
   if (!kind && method === "PATCH" && actor.role === "super_admin") {
@@ -330,7 +398,7 @@ export function previewResponse(path: string, options: RequestInit) {
   if (area === "workspace") return Response.json(pageOf(directory(actor).map((row) => ({ employee_id: row.id, name: row.name, role: row.role,
     branch: branchName(row.branch_id), team: teamName(row.team_id), extension: row.extension, active: row.status !== "offboarded",
   })), page));
-  if (area === "organization") return structureResponse(actor, method, parts, input);
+  if (area === "organization") return structureResponse(actor, method, parts, input, parts, page, options.body);
   if (area === "workforce") return workforceResponse(actor, method, parts, page, input);
   if (area === "governance") return governanceResponse(actor, method, parts, { page, query: url.searchParams }, input);
   if (area === "crm") return crmResponse(actor, method, parts, { page, query: url.searchParams }, input);

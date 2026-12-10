@@ -65,7 +65,18 @@ final class EmployeeLifecycle
             $user->name = $input['name'];
             $user->save();
             $extension = $employee->extension ?? ($this->access->requiresTeam($scope['role']) ? $this->reserveExtension($id) : null);
-            DB::table('employees')->where('id', $id)->update($scope + [
+            $profile = [];
+            if (array_key_exists('restrictions', $input)) {
+                $profile['restrictions'] = $input['restrictions'];
+            } elseif ($changed) {
+                $profile['restrictions'] = null;
+            }
+            if (array_key_exists('access_points', $input)) {
+                $profile['access_points'] = $input['access_points'];
+            } elseif ($changed) {
+                $profile['access_points'] = null;
+            }
+            DB::table('employees')->where('id', $id)->update($scope + $profile + [
                 'extension' => $extension, 'revision' => $employee->revision + 1,
             ]);
         }, 3);
@@ -150,12 +161,17 @@ final class EmployeeLifecycle
         if (User::where('email', $email)->exists()) {
             throw ValidationException::withMessages(['email' => 'This email address cannot be invited.']);
         }
+        $explicitExtension = $scope['extension'] ?? null;
+        unset($scope['extension']);
         $user = User::create(['name' => $name, 'email' => $email, 'password' => Str::random(48)]);
         $id = (string) Str::ulid();
         $employee = ['id' => $id, 'user_id' => $user->id, 'organization_id' => $organization, 'active' => true, 'revision' => 1] + $scope;
         DB::table('employees')->insert($employee);
         if ($this->access->requiresTeam($scope['role'])) {
-            DB::table('employees')->where('id', $id)->update(['extension' => $this->reserveExtension($id)]);
+            $reserved = $explicitExtension !== null
+                ? $this->reserveExplicitExtension($id, (string) $explicitExtension)
+                : $this->reserveExtension($id);
+            DB::table('employees')->where('id', $id)->update(['extension' => $reserved]);
         }
         $this->recordMembership($id, $scope);
         $token = $this->invitations->issue((object) $employee, $user);
@@ -205,6 +221,26 @@ final class EmployeeLifecycle
             'employee_id' => $id, 'branch_id' => $scope['branch_id'], 'team_id' => $scope['team_id'],
             'role' => $scope['role'], 'started_at' => $now,
         ]);
+    }
+
+    private function reserveExplicitExtension(string $employee, string $extension): string
+    {
+        if (DB::table('employees')->where('extension', $extension)->exists()
+            || DB::table('extension_reservations')->where('extension', $extension)->exists()) {
+            throw ValidationException::withMessages(['extension' => "Extension {$extension} is already assigned."]);
+        }
+        DB::table('extension_reservations')->insert([
+            'extension' => $extension, 'employee_id' => $employee, 'assigned_at' => now('UTC'),
+        ]);
+        if (ctype_digit($extension)) {
+            $numeric = (int) $extension;
+            $next = (int) DB::table('extension_allocator')->where('id', 1)->lockForUpdate()->value('next_extension');
+            if ($numeric >= $next) {
+                DB::table('extension_allocator')->where('id', 1)->update(['next_extension' => $numeric + 1]);
+            }
+        }
+
+        return $extension;
     }
 
     private function reserveExtension(string $employee): string

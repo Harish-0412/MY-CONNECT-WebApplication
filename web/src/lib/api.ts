@@ -51,6 +51,14 @@ export type CallDispositionItem = components["schemas"]["CallDispositionItem"];
 export type TelephonyTask = components["schemas"]["TelephonyTask"];
 export type CallsPage = operations["listCalls"]["responses"][200]["content"]["application/json"];
 export type CrmImportPreview = CrmImportBatch & { replayed: boolean };
+export type OrganizationBulkSetupBatch = components["schemas"]["OrganizationBulkSetupBatch"];
+export type OrganizationBulkSetupRow = components["schemas"]["OrganizationBulkSetupRow"];
+export type OrganizationBulkSetupPreview = OrganizationBulkSetupBatch & { replayed: boolean };
+export type OrganizationBulkSetupInvitation = components["schemas"]["OrganizationBulkSetupInvitation"];
+export type OrganizationBulkSetupCommitResult = OrganizationBulkSetupBatch & {
+  replayed: boolean;
+  invitations?: OrganizationBulkSetupInvitation[];
+};
 export type NotificationItem = {
   id: string;
   organization_id: string;
@@ -407,6 +415,24 @@ export const api = {
   },
   async structure() {
     return (await request<{ data: Structure }>(organizationPath)).data;
+  },
+  organizationBulkSetupTemplateUrl(format: "csv" | "xlsx" = "xlsx") {
+    return organizationPath + "/bulk-setup/template?" + new URLSearchParams({ format });
+  },
+  organizationBulkSetupBatches(page = 1) {
+    return request<PageResult<OrganizationBulkSetupBatch>>(organizationPath + "/bulk-setup?" + new URLSearchParams({ page: String(page) }));
+  },
+  async organizationBulkSetupPreview(form: FormData) {
+    return (await upload<{ data: OrganizationBulkSetupPreview }>(organizationPath + "/bulk-setup", form)).data;
+  },
+  async organizationBulkSetupBatch(id: string) {
+    return (await request<{ data: OrganizationBulkSetupBatch & { expired: boolean } }>(organizationPath + "/bulk-setup/" + encodeURIComponent(id))).data;
+  },
+  organizationBulkSetupRows(id: string, page = 1) {
+    return request<PageResult<OrganizationBulkSetupRow>>(organizationPath + "/bulk-setup/" + encodeURIComponent(id) + "/rows?" + new URLSearchParams({ page: String(page) }));
+  },
+  async organizationBulkSetupCommit(id: string) {
+    return (await mutate<{ data: OrganizationBulkSetupCommitResult }>(organizationPath + "/bulk-setup/" + encodeURIComponent(id) + "/commit")).data;
   },
   updateOrganization(payload: Body<"updateOrganization">) {
     return mutate<void>(organizationPath, payload, "PATCH");

@@ -12,8 +12,12 @@ final class AccountLink extends Notification implements ShouldBeEncrypted, Shoul
 {
     use Queueable;
 
-    public function __construct(private string $token, private bool $invitation, private ?array $assignment = null)
-    {
+    public function __construct(
+        private string $token,
+        private bool $invitation,
+        private ?array $assignment = null,
+        private ?string $frontendUrl = null,
+    ) {
         $this->afterCommit();
     }
 
@@ -32,11 +36,12 @@ final class AccountLink extends Notification implements ShouldBeEncrypted, Shoul
 
         $minutes = (int) config('identity.invitation_minutes');
         $expiresAt = now('UTC')->addMinutes($minutes)->format('d M Y, H:i \U\T\C');
+        $baseUrl = rtrim((string) ($this->frontendUrl ?: config('identity.frontend_url') ?: config('app.url')), '/');
 
         return new AccountLinkMail(
             recipientEmail: $notifiable->email,
             recipientName: $notifiable->name,
-            actionUrl: rtrim(config('app.url'), '/').'/'.$path.'#'.http_build_query($params, '', '&', PHP_QUERY_RFC3986),
+            actionUrl: $baseUrl.'/'.$path.'#'.http_build_query($params, '', '&', PHP_QUERY_RFC3986),
             invitation: $this->invitation,
             employeeId: $this->assignment['employee_id'] ?? null,
             role: $this->assignment['role'] ?? null,

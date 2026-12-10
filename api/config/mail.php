@@ -14,7 +14,7 @@ return [
     |
     */
 
-    'default' => env('MAIL_MAILER', 'smtp'),
+    'default' => env('MAIL_MAILER', env('BREVO_API_KEY') ? 'brevo' : 'smtp'),
 
     /*
     |--------------------------------------------------------------------------

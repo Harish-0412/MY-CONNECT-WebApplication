@@ -158,7 +158,19 @@ final class EmployeeLifecycle
 
     public function createPending(string $organization, string $name, string $email, array $scope): array
     {
-        if (User::where('email', $email)->exists()) {
+        $existingUser = User::where('email', $email)->first();
+        if ($existingUser !== null) {
+            $existingEmployee = DB::table('employees')->where('user_id', $existingUser->id)->first();
+            if ($existingEmployee !== null && $existingEmployee->organization_id === $organization) {
+                $message = ! $existingEmployee->active
+                    ? 'This email belongs to an offboarded member and cannot be reused.'
+                    : ($existingUser->email_verified_at === null
+                        ? 'This email already has a pending invitation. Open the member in Employee management and click Resend invitation.'
+                        : 'This email already belongs to an active member in this workspace.');
+
+                throw ValidationException::withMessages(['email' => $message]);
+            }
+
             throw ValidationException::withMessages(['email' => 'This email address cannot be invited.']);
         }
         $explicitExtension = $scope['extension'] ?? null;

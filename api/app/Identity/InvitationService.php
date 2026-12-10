@@ -35,9 +35,46 @@ final class InvitationService
             'organization' => $organization,
             'branch' => $branch,
             'team' => $team,
-        ]));
+        ], frontendUrl: $this->resolveFrontendUrl()));
 
         return $token;
+    }
+
+    private function resolveFrontendUrl(): ?string
+    {
+        $configured = config('identity.frontend_url');
+        if (is_string($configured) && trim($configured) !== '') {
+            return rtrim(trim($configured), '/');
+        }
+        if (! app()->bound('request')) {
+            return null;
+        }
+        $request = request();
+        if (! $request->user()) {
+            return null;
+        }
+        $candidate = $request->headers->get('Origin') ?: $request->headers->get('Referer');
+        if (! is_string($candidate) || $candidate === '') {
+            return null;
+        }
+        $parts = parse_url($candidate);
+        if (! is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
+            return null;
+        }
+        $scheme = strtolower($parts['scheme']);
+        $host = strtolower($parts['host']);
+        if (! in_array($scheme, ['http', 'https'], true)) {
+            return null;
+        }
+        $appHost = strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST));
+        $isVercel = str_ends_with($host, '.vercel.app');
+        $isLocal = in_array($host, ['localhost', '127.0.0.1'], true);
+        if (! $isVercel && ! $isLocal && $host !== $appHost) {
+            return null;
+        }
+        $port = isset($parts['port']) ? ':'.$parts['port'] : '';
+
+        return $scheme.'://'.$host.$port;
     }
 
     // Set IDENTITY_EXPOSE_INVITATION_LINKS to return the link to the inviting administrator.

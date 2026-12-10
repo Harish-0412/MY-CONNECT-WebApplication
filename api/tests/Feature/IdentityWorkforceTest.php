@@ -118,6 +118,45 @@ class IdentityWorkforceTest extends TestCase
         $this->assertSame('76116', DB::table('employees')->find($next)->extension);
     }
 
+    public function test_invitation_link_uses_frontend_origin_and_explains_duplicate_emails(): void
+    {
+        Notification::fake();
+        [$manager, $branch, $team] = $this->organization();
+        $manager->forceFill(['email_verified_at' => now(), 'mfa_confirmed_at' => now()])->save();
+        $email = Str::lower(Str::random(12)).'@workspace.test';
+
+        $this->actingAs($manager)
+            ->withHeader('Origin', 'https://my-connect-web.vercel.app')
+            ->withSession(['identity.version' => $manager->session_version, 'identity.mfa' => true])
+            ->postJson('/api/v1/workforce/employees', [
+                'name' => 'Samiksha',
+                'email' => $email,
+                'role' => 'employee',
+                'branch_id' => $branch,
+                'team_id' => $team,
+            ])
+            ->assertCreated();
+
+        $member = User::where('email', $email)->firstOrFail();
+        Notification::assertSentTo($member, AccountLink::class, fn (AccountLink $n) => str_starts_with(
+            $n->toMail($member)->actionUrl,
+            'https://my-connect-web.vercel.app/activate#token='
+        ));
+
+        $this->actingAs($manager)
+            ->withHeader('Origin', 'https://my-connect-web.vercel.app')
+            ->withSession(['identity.version' => $manager->session_version, 'identity.mfa' => true])
+            ->postJson('/api/v1/workforce/employees', [
+                'name' => 'Samiksha',
+                'email' => $email,
+                'role' => 'employee',
+                'branch_id' => $branch,
+                'team_id' => $team,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonPath('error.fields.email.0', 'This email already has a pending invitation. Open the member in Employee management and click Resend invitation.');
+    }
+
     private function organization(): array
     {
         $org = (string) Str::ulid();

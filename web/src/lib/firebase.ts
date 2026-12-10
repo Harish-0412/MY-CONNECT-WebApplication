@@ -1,6 +1,7 @@
 import { getApp, getApps, initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { doc, getFirestore } from "firebase/firestore";
+import { getMessaging, getToken, isSupported, onMessage, type MessagePayload } from "firebase/messaging";
 
 const config = {
   apiKey: "AIzaSyA5jU8eVbzF-Oz-7s0TSSLRI4V8jl69l4g",
@@ -38,6 +39,49 @@ export type WorkspaceDraft = {
 
 export function onboardingDocument(uid: string) {
   return doc(getFirestore(firebaseApp()), "workspaceOnboarding", uid);
+}
+
+export async function fcmSupported(): Promise<boolean> {
+  if (typeof window === "undefined" || !("Notification" in window) || !("serviceWorker" in navigator)) {
+    return false;
+  }
+  try {
+    return await isSupported();
+  } catch {
+    return false;
+  }
+}
+
+export async function requestFcmToken(vapidKey?: string | null): Promise<{ token: string | null; reason?: string }> {
+  if (!(await fcmSupported())) {
+    return { token: null, reason: "This browser environment does not support push notifications." };
+  }
+  if (!vapidKey) {
+    return { token: null, reason: "Set FIREBASE_VAPID_KEY in the API environment to mint browser FCM push tokens." };
+  }
+  const permission = Notification.permission === "granted"
+    ? "granted"
+    : await Notification.requestPermission();
+  if (permission !== "granted") {
+    return { token: null, reason: "Browser notification permission was denied." };
+  }
+
+  const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
+  await navigator.serviceWorker.ready;
+  const messaging = getMessaging(firebaseApp());
+  const token = await getToken(messaging, { vapidKey, serviceWorkerRegistration: registration });
+  if (!token) {
+    return { token: null, reason: "Firebase did not return a device registration token." };
+  }
+  return { token };
+}
+
+export async function listenForegroundFcm(handler: (payload: MessagePayload) => void): Promise<() => void> {
+  if (!(await fcmSupported())) {
+    return () => {};
+  }
+  const messaging = getMessaging(firebaseApp());
+  return onMessage(messaging, handler);
 }
 
 export function firebaseMessage(cause: unknown) {

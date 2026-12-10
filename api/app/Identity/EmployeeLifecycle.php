@@ -5,6 +5,7 @@ namespace App\Identity;
 use App\Crm\AssignmentEngine;
 use App\Models\User;
 use App\Telephony\DispositionService;
+use App\Workflow\FcmService;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -117,6 +118,7 @@ final class EmployeeLifecycle
         $this->events->append($manager, $employee, null, WorkforceEvents::OFFBOARDED, $user->session_version);
         app(AssignmentEngine::class)->release($manager, $employee, $reason);
         app(DispositionService::class)->releaseOnOffboarding($manager, $employee, $reason);
+        app(FcmService::class)->revokeForEmployee($id);
         $this->audit->record($manager, $employee,
             $employee->role === 'super_admin' ? 'super_admin.deactivated' : 'employee.deactivated', $reason);
     }

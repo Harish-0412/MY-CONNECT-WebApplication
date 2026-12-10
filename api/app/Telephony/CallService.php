@@ -77,19 +77,18 @@ final class CallService
     {
         $this->access->authorize($actor, 'telephony.read');
 
-        $session = $this->scopedSessions($actor)
-            ->where('call_sessions.id', $id)
-            ->firstOrFail([
-                'call_sessions.*',
-                'branches.name as branch_name',
-                'teams.name as team_name',
-                'users.name as employee_name',
-                'crm_leads.title as lead_title',
-                'crm_contacts.name as contact_name',
-                'call_dispositions.id as disposition_id',
-                'call_dispositions.status as disposition_status',
-                'call_dispositions.technical_outcome as disposition_technical_outcome',
-            ]);
+        $session = $this->findScopedSession($actor, $id);
+        if (
+            $session->state !== 'terminal'
+            && $session->provider_call_id !== null
+            && (
+                $session->last_event_at === null
+                || CarbonImmutable::parse($session->last_event_at, 'UTC')->lte(CarbonImmutable::now('UTC')->subSeconds(3))
+            )
+            && $this->lifecycle->syncActiveCall($session)
+        ) {
+            $session = $this->findScopedSession($actor, $id);
+        }
 
         $legs = DB::table('call_legs')
             ->leftJoin('employees', 'employees.id', '=', 'call_legs.employee_id')
@@ -190,6 +189,16 @@ final class CallService
                 $phoneIndexId = $this->phones->lookup($actor->organization_id, $destination);
             }
 
+            if ($this->admission->isPublicNumber($destination)) {
+                throw ValidationException::withMessages([
+                    'destination' => 'Enter the recipient mobile number — not the company ExoPhone caller ID.',
+                ]);
+            }
+            if ($this->sameLastTenDigits($fromEndpoint, $destination)) {
+                throw ValidationException::withMessages([
+                    'destination' => 'Recipient phone number cannot match your own call endpoint.',
+                ]);
+            }
             $this->admission->assertDestinationAllowed($destination);
             $this->admission->assertContactPolicy($actor->organization_id, $destination, $contactId, $purpose, $now);
             $this->admission->assertCapacityAndLimits($actor, $leadId, $phoneIndexId, $branchId, $localDay, $now);
@@ -395,7 +404,9 @@ final class CallService
     {
         $this->access->authorize($actor, 'telephony.read');
 
-        return $this->admission->context($actor, $this->access->permissions($actor));
+        return $this->admission->context($actor, $this->access->permissions($actor)) + [
+            'public_caller_id' => $this->telephony->active()->defaultCallerId(),
+        ];
     }
 
     /**
@@ -741,5 +752,32 @@ final class CallService
         }
 
         return '••••';
+    }
+
+    private function findScopedSession(stdClass $actor, string $id): stdClass
+    {
+        return $this->scopedSessions($actor)
+            ->where('call_sessions.id', $id)
+            ->firstOrFail([
+                'call_sessions.*',
+                'branches.name as branch_name',
+                'teams.name as team_name',
+                'users.name as employee_name',
+                'crm_leads.title as lead_title',
+                'crm_contacts.name as contact_name',
+                'call_dispositions.id as disposition_id',
+                'call_dispositions.status as disposition_status',
+                'call_dispositions.technical_outcome as disposition_technical_outcome',
+            ]);
+    }
+
+    private function sameLastTenDigits(string $first, string $second): bool
+    {
+        $firstDigits = preg_replace('/\D+/', '', $first) ?? '';
+        $secondDigits = preg_replace('/\D+/', '', $second) ?? '';
+        $firstTail = Str::length($firstDigits) > 10 ? Str::substr($firstDigits, -10) : $firstDigits;
+        $secondTail = Str::length($secondDigits) > 10 ? Str::substr($secondDigits, -10) : $secondDigits;
+
+        return $firstTail !== '' && $firstTail === $secondTail;
     }
 }

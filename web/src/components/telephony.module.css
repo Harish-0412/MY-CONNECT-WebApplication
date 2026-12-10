@@ -396,15 +396,53 @@
 .endpointBox {
   display: grid;
   gap: 12px;
-  padding: 14px;
-  border: 1px dashed var(--line);
-  border-radius: 14px;
-  background: var(--well);
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.endpointBox h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink);
 }
 
 .endpointBox p {
-  margin: 0;
-  font-size: .84rem;
+  margin: 4px 0 0;
+  font-size: .85rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.bridgePath {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: .81rem;
+  color: var(--muted);
+}
+
+.bridgeStep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.bridgeStep small {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.bridgeArrow {
   color: var(--muted);
 }
 

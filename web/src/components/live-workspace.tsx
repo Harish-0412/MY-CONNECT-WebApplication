@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { api, ApiError, pagesPreview, type DirectoryPage, type EmployeeSession, type LoginState } from "../lib/api";
 import { signOut as signOutFirebase } from "firebase/auth";
-import { firebaseAuth } from "../lib/firebase";
+import { firebaseAuth, listenForegroundFcm, requestFcmToken } from "../lib/firebase";
 import { Enrollment, IdentityPanel, message, SignIn } from "./identity-forms";
 import LoginPreloader from "./login-preloader";
 import Workforce, { type WorkforceHandle } from "./workforce";
@@ -18,6 +18,7 @@ import Communications from "./communications";
 import CatalogSettings from "./catalog-settings";
 import TelephonyWorkspace from "./telephony";
 import WorkspaceDashboard, { isCallingSection, workspaceSection } from "./ui/workspace-dashboard";
+import dashboardStyles from "./ui/workspace-dashboard.module.css";
 import WorkspaceOverview from "./ui/workspace-overview";
 import FirebaseAccess from "./firebase-access";
 
@@ -42,6 +43,9 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
   const [structureRevision, setStructureRevision] = useState(0);
   const [liveUpdates, setLiveUpdates] = useState(true);
   const [resumeFirebase, setResumeFirebase] = useState(true);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [inboxSignal, setInboxSignal] = useState(0);
+  const [liveToast, setLiveToast] = useState<{ title: string; body: string; actionUrl: string } | null>(null);
   const sessionVersion = useRef(0);
   const firebaseUser = useRef<string | null>(null);
   const workforceRef = useRef<WorkforceHandle>(null);
@@ -164,6 +168,57 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
     return () => { active = false; };
   }, [mode]);
 
+  const refreshUnread = useCallback(() => {
+    if (pagesPreview) return;
+    void api.notificationUnreadCount().then((result) => {
+      setUnreadCount(result.unread_count);
+    }).catch(() => { /* Keep previous unread count. */ });
+  }, []);
+
+  useEffect(() => {
+    if (pagesPreview || mode !== "authenticated" || !session?.permissions.includes("notification.read")) return;
+    refreshUnread();
+    let active = true;
+    void api.fcmConfig().then(async (cfg) => {
+      if (!active || !cfg.enabled || !cfg.vapid_key) return;
+      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+        const result = await requestFcmToken(cfg.vapid_key);
+        if (active && result.token) {
+          await api.registerFcmToken({ token: result.token, platform: "web", device_label: navigator.userAgent.slice(0, 80) });
+        }
+      }
+    }).catch(() => { /* FCM remains optional if browser/VAPID is unconfigured. */ });
+
+    let stopFcm: (() => void) | undefined;
+    void listenForegroundFcm((payload) => {
+      if (!active) return;
+      const title = payload.notification?.title ?? String(payload.data?.title ?? "New notification");
+      const body = payload.notification?.body ?? String(payload.data?.body ?? "");
+      const actionUrl = String(payload.data?.action_url ?? "/#communications/inbox");
+      setLiveToast({ title, body, actionUrl });
+      setInboxSignal((value) => value + 1);
+      refreshUnread();
+    }).then((unsubscribe) => {
+      if (active) stopFcm = unsubscribe;
+      else unsubscribe();
+    }).catch(() => { /* Ignore unsupported foreground FCM. */ });
+
+    const handleSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string } | null;
+      if (data?.type === "my-connect:open-url" && data.url) {
+        const hashIndex = data.url.indexOf("#");
+        if (hashIndex >= 0) window.location.hash = data.url.slice(hashIndex + 1);
+      }
+    };
+    navigator.serviceWorker?.addEventListener("message", handleSwMessage);
+
+    return () => {
+      active = false;
+      stopFcm?.();
+      navigator.serviceWorker?.removeEventListener("message", handleSwMessage);
+    };
+  }, [mode, session, refreshUnread]);
+
   useEffect(() => {
     if (pagesPreview || !liveUpdates || mode !== "authenticated") return;
     let open = true;
@@ -180,6 +235,23 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
         if (open && cause instanceof ApiError && cause.status === 401) signedOut();
       });
     });
+    stream.addEventListener("notification-received", (event) => {
+      if (!open) return;
+      const payload = JSON.parse(event.data) as {
+        title?: string;
+        body?: string;
+        sender_name?: string | null;
+        action_url?: string | null;
+      };
+      const heading = payload.sender_name ? `${payload.sender_name}: ${payload.title ?? "New message"}` : (payload.title ?? "New notification");
+      setLiveToast({
+        title: heading,
+        body: payload.body ?? "",
+        actionUrl: payload.action_url || "/#communications/inbox",
+      });
+      setInboxSignal((value) => value + 1);
+      refreshUnread();
+    });
     stream.onerror = () => {
       if (stream.readyState !== EventSource.CLOSED) return;
       void api.me().catch((cause) => {
@@ -187,7 +259,7 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
       });
     };
     return () => { open = false; stream.close(); };
-  }, [mode, liveUpdates, signedOut]);
+  }, [mode, liveUpdates, signedOut, refreshUnread]);
 
   async function signOut() {
     setPending(true);
@@ -254,7 +326,7 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
     session.permissions.includes("directory.read");
 
   return (
-    <WorkspaceDashboard session={session} active={active} pending={pending} signOut={() => void signOut()}
+    <WorkspaceDashboard session={session} active={active} pending={pending} unreadCount={unreadCount} signOut={() => void signOut()}
       preview={pagesPreview && <><p><strong>Public demo</strong> · Sample data. Changes reset when you reload.</p>
         <PreviewRole current={session.employee_id} pending={pending} onSelect={previewAs} /></>}>
       {error && <p role="alert" className="error">{error}</p>}
@@ -312,7 +384,22 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
           <Assignments ownBranch={session.scope.branch_id} onSessionExpired={signedOut} />
         )}
       </div>}
-      {active === "communications" && <Communications section={section} session={session} onSessionExpired={signedOut} />}
+      {active === "communications" && (
+        <Communications section={section} session={session} inboxSignal={inboxSignal}
+          onUnreadChanged={refreshUnread} onSessionExpired={signedOut} />
+      )}
+      {liveToast && (
+        <aside className={dashboardStyles.liveToast} role="status" aria-live="polite">
+          <strong>{liveToast.title}</strong>
+          {liveToast.body && <p>{liveToast.body}</p>}
+          <div className={dashboardStyles.liveToastActions}>
+            <a href={liveToast.actionUrl.startsWith("/#") ? liveToast.actionUrl.slice(1) : liveToast.actionUrl} onClick={() => setLiveToast(null)}>
+              Open inbox
+            </a>
+            <button type="button" onClick={() => setLiveToast(null)}>Dismiss</button>
+          </div>
+        </aside>
+      )}
     </WorkspaceDashboard>
   );
 }

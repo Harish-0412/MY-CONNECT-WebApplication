@@ -431,10 +431,10 @@ function EmployeeForm({ options, detail, preset, disabled, save }: {
             value={endpoint}
             aria-describedby="endpoint-format"
             aria-invalid={endpointError ? true : undefined}
-            placeholder="+918047286302"
+            placeholder="+919876543210"
             onChange={(event) => { setEndpoint(event.target.value); setEndpointError(""); }}
           />
-          <small id="endpoint-format">Optional. {endpointHelp}</small>
+          <small id="endpoint-format">Optional. Member&apos;s personal mobile or SIP number that rings first on outbound calls (not the ExoPhone). {endpointHelp}</small>
           {endpointError && <small className="field-error" role="alert">{endpointError}</small>}
         </FormField>
         {detail && (

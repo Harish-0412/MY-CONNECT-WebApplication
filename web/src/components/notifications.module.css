@@ -1,0 +1,253 @@
+.shell {
+  display: grid;
+  gap: 16px;
+}
+
+.pushBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.pushInfo {
+  display: grid;
+  gap: 3px;
+}
+
+.pushInfo strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.92rem;
+}
+
+.pushInfo small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.pushActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.modeBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.modeTabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.modeTabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 740;
+}
+
+.modeTabs button[aria-selected="true"],
+.modeTabs button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.composeGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+
+.filters label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  flex: 1 1 9rem;
+}
+
+.recipientList {
+  display: grid;
+  gap: 8px;
+  max-height: 22rem;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.recipientRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.recipientRow[data-selected="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+
+.recipientMain {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.recipientMeta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.recipientMeta strong {
+  font-size: 0.9rem;
+}
+
+.recipientMeta small {
+  color: var(--muted);
+  font-size: 0.77rem;
+}
+
+.roleTag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--well);
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 760;
+  white-space: nowrap;
+}
+
+.fcmTag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #dff3e8;
+  color: #16593c;
+  font-size: 0.71rem;
+  font-weight: 760;
+  white-space: nowrap;
+}
+
+.composeForm {
+  display: grid;
+  gap: 12px;
+}
+
+.composeForm label {
+  display: grid;
+  gap: 5px;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.composeForm textarea,
+.replyForm textarea {
+  min-height: 7rem;
+  resize: vertical;
+}
+
+.threadList {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.threadMessage {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.threadMessage[data-own="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+
+.threadHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.threadHeader time {
+  color: var(--muted);
+}
+
+.threadBody {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+
+.replyForm {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 900px) {
+  .composeGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

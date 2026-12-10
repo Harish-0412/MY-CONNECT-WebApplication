@@ -305,8 +305,9 @@ export default function TelephonyWorkspace({
   const admission = contextPanel.data;
   const pendingDispositions = admission?.pending_dispositions ?? listPanel.data?.meta.pending_dispositions ?? 0;
   const activeCallId = admission?.active_call_id ?? listPanel.data?.meta.active_call_id ?? null;
-  const endpointMissing = admission !== null && !admission.endpoint_configured;
-  const endpointIsCallerId = admission !== null && admission.endpoint_is_caller_id;
+  const endpointMissing = admission !== null && admission.endpoint_configured === false;
+  const endpointIsCallerId = admission !== null && Boolean(admission.endpoint_is_caller_id);
+  const callerIdDisplay = admission?.public_caller_id ?? "ExoPhone";
   const quotaBlocked = admission !== null && (
     Boolean(activeCallId)
     || pendingDispositions > 0
@@ -388,13 +389,63 @@ export default function TelephonyWorkspace({
         </dl>
       )}
 
+      {showEndpointForm && canCall && (
+        <form className={styles.endpointBox} onSubmit={saveEndpoint} aria-label="Configure my calling endpoint">
+          <div>
+            <h3>Set your personal call endpoint (Your phone)</h3>
+            <p>
+              {endpointIsCallerId
+                ? `Your endpoint currently matches the company ExoPhone (${callerIdDisplay}). Enter YOUR own Exotel-registered mobile number (for example 6383978448) so Exotel rings your phone first and bridges to your friend or customer.`
+                : `Enter YOUR own Exotel-registered mobile number (for example 6383978448). When you click Place call, Exotel calls your mobile first using Caller ID ${callerIdDisplay}, then connects you to the recipient. Never put the ExoPhone or your friend's number here.`}
+            </p>
+          </div>
+          <div className={styles.fieldRow}>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>Your registered mobile number</span>
+              <input
+                className={styles.input}
+                type="tel"
+                value={endpointInput}
+                onChange={(event) => setEndpointInput(event.target.value)}
+                placeholder="6383978448 or +91 63839 78448"
+                maxLength={32}
+                required
+              />
+            </label>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>Country</span>
+              <input
+                className={styles.input}
+                type="text"
+                value={endpointCountry}
+                onChange={(event) => setEndpointCountry(event.target.value.toUpperCase())}
+                maxLength={2}
+                minLength={2}
+                pattern="[A-Za-z]{2}"
+                required
+              />
+            </label>
+          </div>
+          <div className={styles.rowActions}>
+            <button type="submit" className={styles.primaryBtn} disabled={contextPanel.busy || !endpointInput.trim()}>
+              {contextPanel.busy ? "Saving…" : "Save endpoint"}
+            </button>
+            {!endpointMissing && !endpointIsCallerId && (
+              <button type="button" className={styles.secondaryBtn} onClick={() => setEditingEndpoint(false)}>
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+
       <div className={styles.bentoGrid}>
         {canCall && (
           <section className={styles.panel} aria-labelledby="start-call-title">
             <div className={styles.panelHeader}>
               <div>
                 <h3 id="start-call-title">Start a call</h3>
-                <p>Your endpoint rings first, then connects to the customer through the active provider.</p>
+                <p>Enter the friend or customer number you want to reach.</p>
               </div>
               <div className={styles.segmented} role="group" aria-label="Dial target type">
                 <button
@@ -414,53 +465,33 @@ export default function TelephonyWorkspace({
               </div>
             </div>
 
-            {showEndpointForm && (
-              <form className={styles.endpointBox} onSubmit={saveEndpoint} aria-label="Configure my calling endpoint">
-                <p>
+            {admission && (
+              <div className={styles.bridgePath} aria-label="Call connection path">
+                <span className={styles.bridgeStep}>
+                  <small>1. Your endpoint:</small>
+                  {admission.endpoint_configured ? (admission.endpoint_masked ?? "Configured") : "Not set"}
+                </span>
+                <span className={styles.bridgeArrow} aria-hidden="true">→</span>
+                <span className={styles.bridgeStep}>
+                  <small>2. Caller ID:</small>
+                  {callerIdDisplay}
+                </span>
+                <span className={styles.bridgeArrow} aria-hidden="true">→</span>
+                <span className={styles.bridgeStep}>
+                  <small>3. Recipient:</small>
+                  {dialMode === "number" ? (destination.trim() || "Friend / customer") : (leadId.trim() || "Selected lead")}
+                </span>
+              </div>
+            )}
+
+            {(endpointMissing || endpointIsCallerId) && (
+              <div className={styles.calloutWarn} role="status">
+                <span>
                   {endpointIsCallerId
-                    ? "Your endpoint is currently set to the company ExoPhone caller ID. Enter your personal mobile number (OTP-whitelisted in Exotel) so Exotel can ring your phone first and bridge to the customer."
-                    : endpointMissing
-                      ? "Set your personal mobile or SIP number first. Exotel calls this number first, then connects you to the customer number."
-                      : "Update the personal mobile number that rings first when you place a call."}
-                </p>
-                <div className={styles.fieldRow}>
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>My mobile number</span>
-                    <input
-                      className={styles.input}
-                      type="tel"
-                      value={endpointInput}
-                      onChange={(event) => setEndpointInput(event.target.value)}
-                      placeholder="+91 98765 43210"
-                      maxLength={32}
-                      required
-                    />
-                  </label>
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>Country</span>
-                    <input
-                      className={styles.input}
-                      type="text"
-                      value={endpointCountry}
-                      onChange={(event) => setEndpointCountry(event.target.value.toUpperCase())}
-                      maxLength={2}
-                      minLength={2}
-                      pattern="[A-Za-z]{2}"
-                      required
-                    />
-                  </label>
-                </div>
-                <div className={styles.rowActions}>
-                  <button type="submit" className={styles.primaryBtn} disabled={contextPanel.busy || !endpointInput.trim()}>
-                    {contextPanel.busy ? "Saving…" : "Save endpoint"}
-                  </button>
-                  {!endpointMissing && (
-                    <button type="button" className={styles.secondaryBtn} onClick={() => setEditingEndpoint(false)}>
-                      Cancel
-                    </button>
-                  )}
-                </div>
-              </form>
+                    ? `Your endpoint cannot match the ExoPhone (${callerIdDisplay}). Save your own mobile number above before calling.`
+                    : "Save your own mobile number in the endpoint setup panel above before placing a call."}
+                </span>
+              </div>
             )}
 
             {quotaBlocked && admission && (
@@ -496,19 +527,19 @@ export default function TelephonyWorkspace({
                 <>
                   <div className={styles.fieldRow}>
                     <label className={styles.field}>
-                      <span className={styles.fieldLabel}>Customer phone number</span>
+                      <span className={styles.fieldLabel}>Friend or customer phone number</span>
                       <input
                         className={styles.input}
                         type="tel"
                         value={destination}
                         onChange={(event) => setDestination(event.target.value)}
-                        placeholder="9876543210 or +91 98765 43210"
+                        placeholder="Recipient mobile (not ExoPhone)"
                         maxLength={32}
                         required
                         disabled={admission !== null && !admission.manual_dial_allowed}
                       />
                       <span className={styles.fieldHint}>
-                        Enter a 10-digit domestic mobile or E.164 number. Trial accounts require OTP-whitelisted numbers in Exotel.
+                        Enter the 10-digit mobile number you want to call (whitelisted in Exotel for trial accounts). Do not enter your own endpoint or {callerIdDisplay}.
                       </span>
                     </label>
 
@@ -595,6 +626,12 @@ export default function TelephonyWorkspace({
                   {stateLabels[activeCall.state]}
                   {activeCall.terminal_outcome ? ` · ${outcomeLabels[activeCall.terminal_outcome] ?? activeCall.terminal_outcome}` : ""}
                 </span>
+                {activeCall.state !== "terminal" && activeCall.provider_call_id !== null && (
+                  <button type="button" className={styles.compactBtn} disabled={detailPanel.busy} onClick={refreshAll}>
+                    <RefreshCw size={13} aria-hidden="true" />
+                    Sync status
+                  </button>
+                )}
                 {(activeCall.state === "requested" || activeCall.state === "ringing") && (
                   <button type="button" className={styles.compactBtn} disabled={detailPanel.busy} onClick={() => abortCallSession(activeCall.id)}>
                     <XCircle size={14} aria-hidden="true" />

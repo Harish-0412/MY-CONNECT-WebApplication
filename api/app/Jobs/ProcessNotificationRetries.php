@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Workflow\FcmService;
 use App\Workflow\RetryPolicy;
 use App\Workflow\WorkerStatus;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -88,6 +89,18 @@ class ProcessNotificationRetries implements ShouldQueue
                 ]);
 
             $this->markLog($deliveryKey, 'delivered', null);
+
+            DB::afterCommit(function () use ($notification): void {
+                app(FcmService::class)->dispatchNotification(
+                    $notification->notification_key,
+                    $notification->organization_id,
+                    $notification->recipient_employee_id,
+                    $notification->title,
+                    $notification->body,
+                    $notification->action_url ?? '/#communications/inbox',
+                    ['category' => $notification->category, 'retry' => '1'],
+                );
+            });
         }, 3);
     }
 

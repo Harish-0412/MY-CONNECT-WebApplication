@@ -44,7 +44,9 @@ export type CallSession = components["schemas"]["CallSession"];
 export type CallSessionDetail = components["schemas"]["CallSessionDetail"];
 export type CallLeg = components["schemas"]["CallLeg"];
 export type ProviderInboxItem = components["schemas"]["ProviderInboxItem"];
-export type AdmissionContext = components["schemas"]["AdmissionContext"];
+export type AdmissionContext = components["schemas"]["AdmissionContext"] & {
+  public_caller_id?: string | null;
+};
 export type CallDispositionItem = components["schemas"]["CallDispositionItem"];
 export type TelephonyTask = components["schemas"]["TelephonyTask"];
 export type CallsPage = operations["listCalls"]["responses"][200]["content"]["application/json"];
@@ -54,6 +56,13 @@ export type NotificationItem = {
   organization_id: string;
   branch_id: string | null;
   recipient_employee_id: string;
+  recipient_name?: string | null;
+  recipient_role?: Role | null;
+  sender_employee_id?: string | null;
+  sender_name?: string | null;
+  sender_role?: Role | null;
+  sender_branch_name?: string | null;
+  thread_key?: string | null;
   category: string;
   title: string;
   body: string;
@@ -71,6 +80,42 @@ export type NotificationItem = {
   related_id: string | null;
   created_at: string;
   updated_at: string;
+};
+export type NotificationRecipient = {
+  id: string;
+  name: string;
+  role: Role;
+  branch_id: string | null;
+  branch_name: string | null;
+  team_id: string | null;
+  team_name: string | null;
+  extension: string | null;
+  fcm_ready: boolean;
+};
+export type FcmConfig = {
+  enabled: boolean;
+  server_configured: boolean;
+  vapid_configured: boolean;
+  project_id: string;
+  messaging_sender_id: string | null;
+  app_id: string | null;
+  vapid_key: string | null;
+  active_devices: number;
+};
+export type SendMessagePayload = {
+  recipient_employee_ids: string[];
+  title: string;
+  body: string;
+  reply_to_id?: string | null;
+  thread_key?: string | null;
+  action_url?: string | null;
+};
+export type SendMessageResult = {
+  thread_key: string;
+  sent_count: number;
+  fcm_dispatched: number;
+  fcm_delivered: number;
+  notifications: NotificationItem[];
 };
 export type DeliveryLog = {
   id: string;
@@ -472,6 +517,41 @@ export const api = {
     if (category) query.set("category", category);
     if (search) query.set("search", search);
     return request<{ data: NotificationItem[]; meta: Pagination }>("/api/v1/notifications?" + query);
+  },
+
+  async notificationSent(page = 1, search = "") {
+    const query = new URLSearchParams({ page: String(page) });
+    if (search) query.set("search", search);
+    return request<{ data: NotificationItem[]; meta: Pagination }>("/api/v1/notifications/sent?" + query);
+  },
+
+  async notificationRecipients(filters: { role?: string; branch_id?: string; q?: string } = {}) {
+    const query = new URLSearchParams();
+    if (filters.role) query.set("role", filters.role);
+    if (filters.branch_id) query.set("branch_id", filters.branch_id);
+    if (filters.q) query.set("q", filters.q);
+    const suffix = query.toString();
+    return (await request<{ data: NotificationRecipient[] }>("/api/v1/notifications/recipients" + (suffix ? "?" + suffix : ""))).data;
+  },
+
+  async sendMessage(payload: SendMessagePayload) {
+    return (await mutate<{ data: SendMessageResult }>("/api/v1/notifications/messages", payload)).data;
+  },
+
+  async notificationThread(threadKey: string) {
+    return (await request<{ data: NotificationItem[] }>("/api/v1/notifications/threads/" + encodeURIComponent(threadKey))).data;
+  },
+
+  async fcmConfig() {
+    return (await request<{ data: FcmConfig }>("/api/v1/notifications/fcm/config")).data;
+  },
+
+  async registerFcmToken(payload: { token: string; platform?: "web" | "android" | "ios"; device_label?: string }) {
+    return (await mutate<{ data: { id: string; platform: string; active_devices: number } }>("/api/v1/notifications/fcm/tokens", payload)).data;
+  },
+
+  async unregisterFcmToken(token?: string) {
+    return (await mutate<{ data: { revoked: number } }>("/api/v1/notifications/fcm/tokens", token ? { token } : undefined, "DELETE")).data;
   },
 
   async notificationUnreadCount() {

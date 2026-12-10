@@ -173,6 +173,18 @@ class EscalationEngine
                 'updated_at' => $now,
             ]);
 
+        DB::afterCommit(function () use ($escalatedKey, $notification, $targetEmployee): void {
+            app(FcmService::class)->dispatchNotification(
+                $escalatedKey,
+                $notification->organization_id,
+                $targetEmployee,
+                '[Escalated] '.$notification->title,
+                $notification->body."\n\nThis was escalated because the original recipient did not acknowledge within the required time.",
+                $notification->action_url ?? '/#communications/inbox',
+                ['category' => 'escalation', 'escalated_from' => $notification->notification_key],
+            );
+        });
+
         return true;
     }
 

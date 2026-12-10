@@ -58,7 +58,14 @@ final class DeliveryOperations
                     'failure_count' => (int) $row->failure_count,
                     'last_error_type' => $row->last_error_type,
                 ])->all(),
-            'channels' => ['inbox'],
+            'channels' => ['inbox', 'fcm'],
+            'fcm' => [
+                'enabled' => (bool) config('firebase.fcm.enabled', true),
+                'active_devices' => DB::table('fcm_device_tokens')
+                    ->where('organization_id', $actor->organization_id)
+                    ->whereNull('revoked_at')
+                    ->count(),
+            ],
         ];
     }
 

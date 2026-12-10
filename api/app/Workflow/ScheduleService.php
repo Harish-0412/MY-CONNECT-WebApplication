@@ -260,7 +260,8 @@ class ScheduleService
         $delivered = 0;
 
         foreach ($ids as $id) {
-            $delivered += DB::transaction(function () use ($id, $now): int {
+            $pushPayload = null;
+            $delivered += DB::transaction(function () use ($id, $now, &$pushPayload): int {
                 $schedule = DB::table('reminder_schedules')->where('schedule_key', $id)->lockForUpdate()->first();
                 if (! $schedule || $schedule->status !== 'active' || ! $schedule->next_run_at
                     || Carbon::parse($schedule->next_run_at, 'UTC')->greaterThan($now)) {
@@ -319,6 +320,15 @@ class ScheduleService
                         'created_at' => $now,
                         'updated_at' => $now,
                     ]);
+                    $pushPayload = [
+                        'key' => $key,
+                        'organization_id' => $schedule->organization_id,
+                        'recipient_id' => $recipient->id,
+                        'title' => $template['title'],
+                        'body' => $template['body'],
+                        'category' => $schedule->notification_category,
+                        'schedule_id' => $id,
+                    ];
                 }
 
                 $next = $this->nextOccurrence($schedule, $occurrence);
@@ -331,6 +341,18 @@ class ScheduleService
 
                 return $exists ? 0 : 1;
             }, 3);
+
+            if ($pushPayload !== null) {
+                app(FcmService::class)->dispatchNotification(
+                    $pushPayload['key'],
+                    $pushPayload['organization_id'],
+                    $pushPayload['recipient_id'],
+                    $pushPayload['title'],
+                    $pushPayload['body'],
+                    '/#communications/inbox',
+                    ['category' => $pushPayload['category'], 'schedule_id' => $pushPayload['schedule_id']],
+                );
+            }
         }
 
         return $delivered;

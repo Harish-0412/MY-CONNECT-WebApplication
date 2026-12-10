@@ -17,7 +17,7 @@
 | **Redis** | Redis 8.6 + Predis used for cache, queues, and sessions | **Met** | [compose.yaml](compose.yaml#L24-L29), [compose.yaml](compose.yaml#L76-L88) |
 | **Laravel Reverb / WebSockets** | Not installed; uses Server-Sent Events (SSE) for workforce/revocation events and 3-second polling in the calling workspace | **Divergent** | [WorkforceStreamController.php](api/app/Http/Controllers/WorkforceStreamController.php#L25-L99), [telephony.tsx](web/src/components/telephony.tsx#L130-L139) |
 | **Exotel / Plivo Telephony** | Exotel outbound API + webhook verification implemented alongside `FakeTelephonyProvider`; Plivo not implemented | **Partial (Exotel only)** | [ExotelProvider.php](api/app/Telephony/ExotelProvider.php), [TelephonyManager.php](api/app/Telephony/TelephonyManager.php#L19-L26) |
-| **Firebase Cloud Messaging (FCM)** | Firebase is used for Web Auth and Firestore onboarding tracker, **not** FCM push notifications; notification delivery channel is `['inbox']` only | **Missing** | [firebase.php](api/config/firebase.php), [DeliveryOperations.php](api/app/Workflow/DeliveryOperations.php#L61) |
+| **Firebase Cloud Messaging (FCM)** | Implemented `FcmService` (HTTP v1 OAuth2 JWT + `fcm_device_tokens` table + `firebase-messaging-sw.js` + `DeliveryOperations` `'fcm'` channel) wired into direct messaging, schedules, task reminders, escalations, and retries | **Met (Web / Backend API)** | [firebase.php](api/config/firebase.php), [FcmService.php](api/app/Workflow/FcmService.php), [DeliveryOperations.php](api/app/Workflow/DeliveryOperations.php#L61-L69), [firebase-messaging-sw.js](web/public/firebase-messaging-sw.js) |
 | **Private S3-Compatible Storage** | Configured with `league/flysystem-aws-s3-v3` (`FILESYSTEM_DISK: s3`) and verified by `phase0:check` / `Readiness` | **Met (Infra ready)** | [compose.yaml](compose.yaml#L53-L57), [Readiness.php](api/app/Readiness/Readiness.php#L146-L183) |
 | **Cloud Hosting Readiness (AWS/equivalent)** | Containerized multi-service Compose stack (`api`, `worker`, `realtime`, `scheduler`, `web`, `gateway` Caddy, `mysql`, `redis`) with staging profile | **Met** | [compose.yaml](compose.yaml), [compose.staging.yaml](compose.staging.yaml) |
 
@@ -62,8 +62,8 @@
   - Mandatory post-call disposition form with catalog outcomes, lead stage updates, and follow-up scheduling ([DispositionService.php](api/app/Telephony/DispositionService.php#L84-L205)).
   - Follow-up & callback task queues and notification inbox ([communications.tsx](web/src/components/communications.tsx)).
 - **Missing / Gaps:**
-  - **Flutter Mobile Apps (Android & iOS):** Not built; backend does not yet support Sanctum Bearer token login for mobile clients.
-  - **Incoming call notifications:** No live incoming call routing or WebSocket/FCM push alert.
+  - **Org-wide team messaging & notifications:** All active users (`Super Admin`, `Branch Admin`, `Team Leader`, `Employee`) can discover colleagues across roles/branches and exchange threaded direct messages & replies inside the **Inbox & messages** menu with live SSE updates, unread badges, and FCM push delivery ([NotificationController.php](api/app/Http/Controllers/NotificationController.php), [notifications.tsx](web/src/components/notifications.tsx)).
+  - **Call incoming alerts & mobile apps:** Browser FCM push + live SSE alerts are active; **Flutter mobile apps (Android & iOS)** are not yet built and backend still uses cookie sessions for browser auth.
   - **Global auto-open disposition modal:** The disposition form renders inline inside `Calling workspace` when `activeCall.state === "terminal"` ([telephony.tsx](web/src/components/telephony.tsx#L685-L767)) rather than popping open globally across other tabs (though backend strictly blocks the next call until disposed).
 
 ### E. Cloud Telephony Integration — Partial
@@ -126,9 +126,8 @@
 4. **Reports & Analytics + Excel/CSV/PDF Exports (Module G):**
    - Build a `ReportController` for branch-wise and employee-wise call metrics (inbound/outbound, answered/missed/failed, duration, lead conversions, follow-ups/productivity).
    - Add CSV, XLSX, and PDF export endpoints and a Reports section in Next.js.
-5. **Laravel Reverb WebSockets & FCM Push Notifications (Tech Stack):**
-   - Install `laravel/reverb` + Echo/Pusher for real-time call state updates and incoming call popups (replacing 3-second polling).
-   - Add device FCM token registration and Firebase Cloud Messaging push delivery for incoming calls and due follow-ups.
+5. **Laravel Reverb WebSockets (Tech Stack):**
+   - Install `laravel/reverb` + Echo/Pusher for real-time call state updates and incoming call popups (replacing 3-second polling; inbox/workforce updates currently use SSE + FCM).
 6. **Flutter Mobile App & Sanctum Token Auth (Module D & Tech Stack):**
    - Add `HasApiTokens` to `User.php` and mobile token auth endpoints.
    - Build the Flutter Android/iOS app in `mobile/` with employee login, assigned-lead & manual calling, FCM incoming call alerts, auto-opening post-call disposition modal, and follow-up management.

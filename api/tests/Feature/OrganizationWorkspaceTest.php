@@ -111,7 +111,14 @@ class OrganizationWorkspaceTest extends TestCase
         'GET telephony/inbox' => [200, 403, 403, 403],
         'POST telephony/reconcile' => [200, 403, 403, 403],
         'GET notifications' => [200, 200, 200, 200],
+        'GET notifications/sent' => [200, 200, 200, 200],
+        'GET notifications/recipients' => [200, 200, 200, 200],
+        'POST notifications/messages' => [422, 422, 422, 422],
+        'GET notifications/threads/{threadKey}' => [404, 404, 404, 404],
         'GET notifications/unread-count' => [200, 200, 200, 200],
+        'GET notifications/fcm/config' => [200, 200, 200, 200],
+        'POST notifications/fcm/tokens' => [422, 422, 422, 422],
+        'DELETE notifications/fcm/tokens' => [200, 200, 200, 200],
         'GET notifications/{id}' => [404, 404, 404, 404],
         'PATCH notifications/{id}/read' => [404, 404, 404, 404],
         'PATCH notifications/{id}/acknowledge' => [404, 404, 404, 404],
@@ -171,7 +178,7 @@ class OrganizationWorkspaceTest extends TestCase
         }
         foreach (self::ROUTES as $route => $statuses) {
             [$method, $path] = explode(' ', $route, 2);
-            $path = strtr($path, ['{employee}' => 'missing', '{kind}' => 'teams', '{id}' => 'missing', '{contact}' => 'missing']);
+            $path = strtr($path, ['{employee}' => 'missing', '{kind}' => 'teams', '{id}' => 'missing', '{contact}' => 'missing', '{threadKey}' => 'missing']);
             $response = $this->json($method, '/api/v1/'.$path);
             $this->assertSame($statuses[$column] ?? ($actor === null ? 401 : 403), $response->getStatusCode(), $route);
         }

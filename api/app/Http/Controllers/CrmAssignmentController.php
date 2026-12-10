@@ -6,7 +6,6 @@ use App\Crm\AssignmentEngine;
 use App\Identity\WorkforceAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 final class CrmAssignmentController
 {

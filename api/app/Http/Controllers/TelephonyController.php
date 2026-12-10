@@ -9,6 +9,7 @@ use App\Telephony\DispositionService;
 use App\Telephony\TaskService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 use stdClass;
 
@@ -74,7 +75,7 @@ final class TelephonyController
         return response()->json(['data' => $this->calls->abort($this->actor($request), $id)]);
     }
 
-    public function destroy(Request $request, string $id): \Illuminate\Http\Response
+    public function destroy(Request $request, string $id): Response
     {
         $this->calls->delete($this->actor($request), $id);
 

@@ -159,6 +159,7 @@ final class SpreadsheetImport
         $this->show($actor, $id);
         $page = DB::table('crm_import_rows')->where('batch_id', $id)->orderBy('row_number')
             ->paginate(50, ['id', 'row_number', 'status', 'errors', 'lead_id', 'contact_id'], 'page', $page);
+
         return ['data' => array_map(fn ($row) => [
             'id' => $row->id, 'row_number' => (int) $row->row_number, 'status' => $row->status,
             'lead_id' => $row->lead_id, 'contact_id' => $row->contact_id,
@@ -321,6 +322,7 @@ final class SpreadsheetImport
             if ($prior !== null) {
                 $same = mb_strtolower($prior->name) === mb_strtolower($name)
                     && mb_strtolower($prior->title) === mb_strtolower($title);
+
                 return ['status' => $same ? 'duplicate' : 'review', 'errors' => [$same
                     ? 'This enquiry reference is already imported in this branch.'
                     : 'This enquiry reference is already used by different content. Review it before importing.']] + $empty;

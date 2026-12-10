@@ -2,7 +2,9 @@
 
 namespace App\Identity;
 
+use App\Crm\AssignmentEngine;
 use App\Models\User;
+use App\Telephony\DispositionService;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -113,8 +115,8 @@ final class EmployeeLifecycle
         $user->forceFill(['session_version' => $user->session_version + 1, 'remember_token' => null])->save();
         DB::table('password_reset_tokens')->where('email', $user->email)->delete();
         $this->events->append($manager, $employee, null, WorkforceEvents::OFFBOARDED, $user->session_version);
-        app(\App\Crm\AssignmentEngine::class)->release($manager, $employee, $reason);
-        app(\App\Telephony\DispositionService::class)->releaseOnOffboarding($manager, $employee, $reason);
+        app(AssignmentEngine::class)->release($manager, $employee, $reason);
+        app(DispositionService::class)->releaseOnOffboarding($manager, $employee, $reason);
         $this->audit->record($manager, $employee,
             $employee->role === 'super_admin' ? 'super_admin.deactivated' : 'employee.deactivated', $reason);
     }

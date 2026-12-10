@@ -33,7 +33,7 @@ class NotificationService
         if ($search) {
             $query->where(function (Builder $q) use ($search): void {
                 $q->where('title', 'like', "%{$search}%")
-                  ->orWhere('body', 'like', "%{$search}%");
+                    ->orWhere('body', 'like', "%{$search}%");
             });
         }
 

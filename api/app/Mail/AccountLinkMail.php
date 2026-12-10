@@ -41,7 +41,7 @@ final class AccountLinkMail extends Mailable
     {
         return new Envelope(
             subject: $this->invitation
-                ? 'Your MY CONNECT invitation - ' . $this->roleLabel() . ' access'
+                ? 'Your MY CONNECT invitation - '.$this->roleLabel().' access'
                 : 'Reset your MY CONNECT password',
             replyTo: $this->supportEmail === '' ? [] : [$this->supportEmail],
         );

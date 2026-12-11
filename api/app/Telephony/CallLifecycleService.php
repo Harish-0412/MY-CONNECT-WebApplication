@@ -58,6 +58,28 @@ final class CallLifecycleService
             'user_agent' => Str::limit((string) $request->userAgent(), 160, ''),
         ];
 
+        // Webhooks are unauthenticated application traffic until this point.
+        // Associate an event only when it maps unambiguously to an existing
+        // organization-owned call. Unmatched events remain operational evidence
+        // for platform operators but are not exposed in tenant-facing inboxes.
+        $organizationId = null;
+        if ($event->providerCallId !== null || $event->requestId !== null) {
+            $organizations = DB::table('call_sessions')
+                ->where('provider', $event->provider)
+                ->where('provider_account_key', $event->accountKey)
+                ->where(function ($query) use ($event): void {
+                    if ($event->providerCallId !== null) {
+                        $query->where('provider_call_id', $event->providerCallId);
+                    }
+                    if ($event->requestId !== null) {
+                        $query->orWhere('request_id', $event->requestId);
+                    }
+                })
+                ->distinct()
+                ->pluck('organization_id');
+            $organizationId = $organizations->count() === 1 ? $organizations->first() : null;
+        }
+
         try {
             DB::table('provider_event_inbox')->insert([
                 'id' => $inboxId,
@@ -67,6 +89,7 @@ final class CallLifecycleService
                 'provider_call_id' => $event->providerCallId,
                 'request_id' => $event->requestId,
                 'event_type' => $event->eventType,
+                'organization_id' => $organizationId,
                 'payload_encrypted' => Crypt::encryptString($envelope),
                 'headers_summary' => json_encode($headers, JSON_THROW_ON_ERROR),
                 'processing_status' => 'pending',

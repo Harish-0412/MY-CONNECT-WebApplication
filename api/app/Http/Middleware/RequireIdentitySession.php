@@ -27,20 +27,7 @@ final class RequireIdentitySession
         $demo = $this->identity->demo($request);
         abort_if($demo && $mode === 'workforce', 403);
         abort_unless($demo || $user->email_verified_at !== null, 403);
-        $requiresEnrollment = ! $demo && $this->access->requiresMfa($employee)
-            && $user->mfa_confirmed_at === null;
-        if ($requiresEnrollment && $request->session()->get('identity.enrollment_until', 0) <= now()->timestamp) {
-            $this->identity->signOut($request);
-            abort(401);
-        }
-        if (! $demo && $this->access->requiresMfa($employee) && ! $requiresEnrollment
-            && $request->session()->get('identity.mfa') !== true) {
-            $this->identity->signOut($request);
-            abort(401);
-        }
-        abort_if($requiresEnrollment && $mode !== 'enrollment', 403, 'Complete administrator MFA enrollment first.');
         $request->attributes->set('workforce.employee', $employee);
-        $request->attributes->set('identity.mfa_enrollment_required', $requiresEnrollment);
 
         return $next($request);
     }

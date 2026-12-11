@@ -16,8 +16,8 @@ class FirebaseOnboardingTest extends TestCase
 
     public function test_verified_administrator_can_create_a_workspace_and_first_branch_once(): void
     {
-        $token = $this->token(mfa: true);
-        $this->lookup($token, true, true);
+        $token = $this->token();
+        $this->lookup($token, true);
         $this->withHeader('Origin', 'http://localhost');
 
         $this->postJson('/api/v1/identity/firebase/session', ['id_token' => $token])
@@ -35,27 +35,29 @@ class FirebaseOnboardingTest extends TestCase
         $this->assertDatabaseHas('users', ['firebase_uid' => 'firebase-owner', 'email' => 'owner@example.test']);
     }
 
-    public function test_account_lookup_verification_and_totp_are_required_for_owner_registration(): void
+    public function test_account_lookup_and_email_verification_are_required_for_owner_registration(): void
     {
         $this->withHeader('Origin', 'http://localhost');
         $unverified = $this->token(verified: false);
-        $primaryOnly = $this->token();
-        $forged = $this->token(mfa: true);
-        $foreign = $this->token(mfa: true, project: 'unrelated-project');
+        $forged = $this->token(email: 'forged@example.test');
+        $foreign = $this->token(project: 'unrelated-project');
+        $verified = $this->token();
         Http::fake(fn (Request $request) => match ($request->data()['idToken']) {
             $unverified => Http::response(['users' => [$this->account(false)]]),
-            $primaryOnly => Http::response(['users' => [$this->account(true, true)]]),
+            $verified => Http::response(['users' => [$this->account(true)]]),
             default => Http::response(['error' => ['message' => 'INVALID_ID_TOKEN']], 400),
         });
 
         $this->postJson('/api/v1/identity/register', $this->workspace($unverified))->assertForbidden();
-        $this->postJson('/api/v1/identity/register', $this->workspace($primaryOnly))
-            ->assertOk()->assertJsonPath('data.state', 'firebase_mfa_required');
         $this->postJson('/api/v1/identity/register', $this->workspace($forged))->assertUnauthorized();
         $this->postJson('/api/v1/identity/register', $this->workspace($foreign))->assertUnauthorized();
         $this->getJson('/api/v1/me')->assertUnauthorized();
-        Http::assertSentCount(3);
+        Http::assertSentCount(2);
         $this->assertDatabaseCount('organizations', 0);
+
+        $this->postJson('/api/v1/identity/register', $this->workspace($verified))
+            ->assertCreated()->assertJsonPath('data.state', 'authenticated');
+        $this->getJson('/api/v1/me')->assertOk()->assertJsonPath('data.role', 'super_admin');
     }
 
     public function test_invitation_requires_verified_matching_email_and_preserves_its_assigned_role(): void
@@ -82,8 +84,8 @@ class FirebaseOnboardingTest extends TestCase
         $this->postJson('/api/v1/identity/firebase/accept-invitation', ['id_token' => $other, 'token' => $invitation])
             ->assertUnprocessable();
         $this->postJson('/api/v1/identity/firebase/accept-invitation', ['id_token' => $correct, 'token' => $invitation])
-            ->assertOk()->assertJsonPath('data.state', 'firebase_mfa_enrollment');
-        $this->getJson('/api/v1/me')->assertUnauthorized();
+            ->assertOk()->assertJsonPath('data.state', 'authenticated');
+        $this->getJson('/api/v1/me')->assertOk()->assertJsonPath('data.role', 'branch_admin');
         $this->assertDatabaseHas('employees', ['organization_id' => $workspace, 'role' => 'branch_admin', 'branch_id' => 'service']);
         $this->assertSame('firebase-owner', User::where('email', 'owner@example.test')->value('firebase_uid'));
     }
@@ -94,7 +96,7 @@ class FirebaseOnboardingTest extends TestCase
             'timezone' => 'Asia/Kolkata', 'id_token' => $token];
     }
 
-    private function token(bool $mfa = false, bool $verified = true, ?string $project = null, string $email = 'owner@example.test'): string
+    private function token(bool $verified = true, ?string $project = null, string $email = 'owner@example.test'): string
     {
         $project ??= config('firebase.project_id');
         $claims = [
@@ -102,21 +104,19 @@ class FirebaseOnboardingTest extends TestCase
             'iss' => 'https://securetoken.google.com/'.$project, 'aud' => $project,
             'iat' => now()->subMinute()->timestamp, 'auth_time' => now()->subMinute()->timestamp,
             'exp' => now()->addHour()->timestamp,
-            'firebase' => $mfa ? ['sign_in_second_factor' => 'totp', 'second_factor_identifier' => 'authenticator'] : [],
         ];
 
         return 'header.'.rtrim(strtr(base64_encode(json_encode($claims, JSON_THROW_ON_ERROR)), '+/', '-_'), '=').'.signature';
     }
 
-    private function account(bool $verified, bool $totp = false, string $email = 'owner@example.test'): array
+    private function account(bool $verified, string $email = 'owner@example.test'): array
     {
-        return ['localId' => 'firebase-owner', 'email' => $email, 'emailVerified' => $verified,
-            'mfaInfo' => $totp ? [['mfaEnrollmentId' => 'authenticator', 'totpInfo' => []]] : []];
+        return ['localId' => 'firebase-owner', 'email' => $email, 'emailVerified' => $verified];
     }
 
-    private function lookup(string $token, bool $verified, bool $totp): void
+    private function lookup(string $token, bool $verified): void
     {
         Http::fake(fn (Request $request) => $request->data()['idToken'] === $token
-            ? Http::response(['users' => [$this->account($verified, $totp)]]) : Http::response([], 400));
+            ? Http::response(['users' => [$this->account($verified)]]) : Http::response([], 400));
     }
 }

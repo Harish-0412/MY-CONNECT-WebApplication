@@ -6,7 +6,7 @@ import { roleLabels } from "../lib/workspace-labels";
 import InvitationLink from "./invitation-link";
 import { Feedback, PageControls, usePanel } from "./management-panel";
 
-const status = { invited: "Invited", mfa_pending: "Awaiting MFA enrollment", ready: "MFA ready", deactivated: "Deactivated" };
+const status = { invited: "Invited", ready: "Active", deactivated: "Deactivated" };
 type Action = { type: "invite" } | { type: "resend" | "deactivate"; admin: Administrator };
 type Props = { onSessionExpired: () => void };
 
@@ -49,13 +49,13 @@ export function Administrators({ onSessionExpired }: Props) {
       </fieldset>
     </form>}
     {panel.data && <><div className="table-scroll"><table><caption className="visually-hidden">Organization administrators</caption>
-      <thead><tr><th>Name</th><th>Email</th><th>Enrollment</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Actions</th></tr></thead>
       <tbody>{panel.data.data.map((admin) => <tr key={admin.id}><th scope="row">{admin.name}</th><td>{admin.email}</td><td>{status[admin.status]}</td>
         <td><div className="form-actions">{admin.status === "invited" && <button disabled={panel.busy} onClick={() => open({ type: "resend", admin })}>Resend invitation</button>}
           {admin.status !== "deactivated" && <button disabled={panel.busy} onClick={() => open({ type: "deactivate", admin })}>Deactivate</button>}</div></td></tr>)}</tbody>
     </table></div>
     <PageControls meta={panel.data.meta} change={(next) => { setAction(null); setPage(next); }} label="Administrator pages" /></>}
-    <button className="panel-refresh" disabled={panel.busy} onClick={() => { setAction(null); panel.refresh(); }}>Refresh enrollment states</button>
+    <button className="panel-refresh" disabled={panel.busy} onClick={() => { setAction(null); panel.refresh(); }}>Refresh administrator list</button>
   </section>;
 }
 

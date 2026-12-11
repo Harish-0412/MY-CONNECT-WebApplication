@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -33,16 +33,6 @@ async function mailLink(email: string, route: "activate" | "reset-password") {
   return link;
 }
 
-function authenticatorCode(secret: string) {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  const bits = [...secret].map((letter) => alphabet.indexOf(letter).toString(2).padStart(5, "0")).join("");
-  const key = Buffer.from(Array.from({ length: Math.floor(bits.length / 8) }, (_, i) => parseInt(bits.slice(i * 8, i * 8 + 8), 2)));
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-  const digest = createHmac("sha1", key).update(counter).digest();
-  return ((digest.readUInt32BE(digest.at(-1)! & 15) & 0x7fffffff) % 1_000_000).toString().padStart(6, "0");
-}
-
 async function submitPassword(page: Page, link: string, password: string, action: string) {
   await page.goto("about:blank");
   const url = new URL(link);
@@ -58,19 +48,6 @@ async function login(page: Page, email: string, password: string) {
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-}
-
-async function enroll(page: Page) {
-  await expect(page.getByRole("heading", { name: "Secure your account" })).toBeVisible();
-  const locked = await page.request.get("/api/v1/workspace", { headers: { Accept: "application/json", Referer: page.url() } });
-  expect(locked.status()).toBe(403);
-  await page.getByRole("button", { name: "Set up authenticator" }).click();
-  const secret = await page.getByTestId("authenticator-secret").innerText();
-  await page.getByLabel("Authenticator code").fill(authenticatorCode(secret));
-  await page.getByRole("button", { name: "Confirm authenticator" }).click();
-  const recoveryCode = await page.getByRole("list", { name: "Recovery codes" }).locator("code").first().innerText();
-  await page.getByRole("button", { name: "Continue to workspace" }).click();
-  return recoveryCode;
 }
 
 async function openWorkspaceSection(page: Page, label: string) {
@@ -108,7 +85,6 @@ test("T1-02 and T1-03 manage a new organization through its role workspace", asy
   await submitPassword(page, await mailLink(email, "activate"), password, "Activate account");
   await expect(page.getByRole("status")).toHaveText(/account is activated/);
   await login(page, email, password);
-  await enroll(page);
   await page.getByRole("link", { name: "Organization structure" }).click();
   await page.getByRole("button", { name: "Edit organization" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Service center");
@@ -187,7 +163,6 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
     await expect(adminPage.getByRole("main").getByRole("alert")).toHaveText(/already used/);
 
     await login(adminPage, admin, password);
-    const recovery = await enroll(adminPage);
     await expect(adminPage.getByRole("heading", { name: "Organization workspace" })).toBeVisible();
     const sessionCookie = (await adminContext.cookies()).find((cookie) => cookie.name === "my_connect_session");
     expect(sessionCookie?.httpOnly).toBe(true);
@@ -197,17 +172,11 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
     await adminPage.getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(adminPage.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
     await login(adminPage, admin, password);
-    await expect(adminPage.getByRole("heading", { name: "Verify your sign-in" })).toBeVisible();
-    await adminPage.getByRole("button", { name: "Use a recovery code" }).click();
-    await adminPage.getByLabel("Recovery code").fill(recovery);
-    await adminPage.getByRole("button", { name: "Verify", exact: true }).click();
     await expect(adminPage.getByRole("heading", { name: "Organization workspace" })).toBeVisible();
 
     const anonymous = await anonymousContext.newPage();
     await login(anonymous, admin, password);
-    await expect(anonymous.getByRole("heading", { name: "Verify your sign-in" })).toBeVisible();
-    const used = await send(anonymousContext.request, baseURL!, originPath + "mfa/challenge", { code: recovery, recovery: true });
-    expect(used.status()).toBe(422);
+    await expect(anonymous.getByRole("heading", { name: "Organization workspace" })).toBeVisible();
     const csrf = await anonymousContext.request.post(originPath + "login", {
       headers: { Origin: baseURL!, Accept: "application/json" }, data: { email: admin, password },
     });
@@ -220,7 +189,6 @@ test("T1-01 and T1-04 run through browser sessions, SMTP and the employee lifecy
     await submitPassword(managerPage, await mailLink(manager, "activate"), password, "Activate account");
     await expect(managerPage.getByRole("status")).toHaveText(/account is activated/);
     await login(managerPage, manager, password);
-    await enroll(managerPage);
     await expect(managerPage.getByRole("heading", { name: "Branch workspace" })).toBeVisible();
     await managerPage.getByRole("link", { name: "Organization structure" }).click();
     await expect(managerPage.getByRole("button", { name: "Add department" })).toBeVisible();
@@ -408,7 +376,7 @@ async function expectFrame(page: Page, name: string, type?: string, employee?: s
   ), { timeout: 8_000 }).toBe(true);
 }
 
-test("T1-05 and T1-06 revoke open streams and preserve an MFA-ready Super Admin under concurrent changes", async ({ browser, baseURL }) => {
+test("T1-05 and T1-06 revoke open streams and preserve an active Super Admin under concurrent changes", async ({ browser, baseURL }) => {
   test.setTimeout(150_000);
   const base = baseURL!;
   const run = randomUUID().slice(0, 8);
@@ -438,14 +406,10 @@ test("T1-05 and T1-06 revoke open streams and preserve an MFA-ready Super Admin 
     await submitPassword(primaryPage, await mailLink(primaryEmail, "activate"), password, "Activate account");
     await expect(primaryPage.getByRole("status")).toHaveText(/account is activated/);
     await login(primaryPage, primaryEmail, password);
-    const primaryRecovery = await enroll(primaryPage);
     await expectFrame(primaryPage, "ready");
     await primaryPage.getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(primaryPage.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
     await login(primaryPage, primaryEmail, password);
-    await primaryPage.getByRole("button", { name: "Use a recovery code" }).click();
-    await primaryPage.getByLabel("Recovery code").fill(primaryRecovery);
-    await primaryPage.getByRole("button", { name: "Verify", exact: true }).click();
     await expect(primaryPage.getByRole("heading", { name: "Organization workspace" })).toBeVisible();
 
     const previous = await primary.request.get(governance + "administrators", { headers: requestHeaders });
@@ -479,20 +443,12 @@ test("T1-05 and T1-06 revoke open streams and preserve an MFA-ready Super Admin 
     await submitPassword(backupPage, await mailLink(backupEmail, "activate"), password, "Activate account");
     await expect(backupPage.getByRole("status")).toHaveText(/account is activated/);
     await login(backupPage, backupEmail, password);
-    const recovery = await enroll(backupPage);
     await expectFrame(backupPage, "ready");
-    await backupPage.getByRole("button", { name: "Sign out", exact: true }).click();
-    await expect(backupPage.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
-    await login(backupPage, backupEmail, password);
-    await expect(backupPage.getByRole("heading", { name: "Verify your sign-in" })).toBeVisible();
-    const accepted = await send(backup.request, base, originPath + "mfa/challenge", { code: recovery, recovery: true });
-    expect(accepted.status()).toBe(200);
-    await backupPage.reload();
-    await expectFrame(backupPage, "ready");
+    await expect(backupPage.getByRole("heading", { name: "Organization workspace" })).toBeVisible();
     const both = await primary.request.get(governance + "administrators", { headers: requestHeaders });
     expect((await both.json()).data.map((admin: { status: string }) => admin.status)).toEqual(["ready", "ready"]);
-    await primaryPage.getByRole("button", { name: "Refresh enrollment states" }).click();
-    await expect(primaryPage.getByRole("row", { name: "Backup " + run })).toContainText("MFA ready");
+    await primaryPage.getByRole("button", { name: "Refresh administrator list" }).click();
+    await expect(primaryPage.getByRole("row", { name: "Backup " + run })).toContainText("Active");
     await openWorkspaceSection(primaryPage, "Privileged audit");
     await expect(primaryPage.getByText("Provide an independent administrator recovery path")).toBeVisible();
 
@@ -583,9 +539,7 @@ test("T1-05 and T1-06 revoke open streams and preserve an MFA-ready Super Admin 
         reason: "End the employee placement", occurred_at: expect.stringMatching(/Z$/),
         scope: { organization_id: organization, branch_id: moved.branch_id, team_id: moved.team_id },
       }),
-      expect.objectContaining({ action: "administrator.mfa_recovery_used", actor_employee_id: secondId }),
     ]));
-    expect(JSON.stringify(records).includes(recovery)).toBe(false);
 
     const contenders = [
       { context: primary, self: first.id, target: secondId },

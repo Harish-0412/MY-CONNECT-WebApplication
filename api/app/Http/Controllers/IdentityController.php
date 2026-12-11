@@ -2,10 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Identity\Authenticator;
 use App\Identity\BrowserIdentity;
 use App\Identity\InvitationService;
-use App\Identity\PrivilegedAudit;
 use App\Identity\WorkforceAccess;
 use App\Models\User;
 use App\Notifications\AccountLink;
@@ -37,55 +35,9 @@ final class IdentityController
         }
         $this->identity->signOut($request);
 
-        if ($this->access->requiresMfa($employee) && $user->mfa_confirmed_at !== null) {
-            $request->session()->put('identity.challenge', [
-                'user' => $user->id, 'version' => $user->session_version,
-                'expires' => now()->addMinutes(config('identity.challenge_minutes'))->timestamp,
-            ]);
-
-            return $this->state('mfa_challenge');
-        }
         $this->identity->signIn($request, $user);
 
-        if ($this->access->requiresMfa($employee)) {
-            $request->session()->put('identity.enrollment_until', now()->addMinutes(config('identity.challenge_minutes'))->timestamp);
-
-            return $this->state('mfa_enrollment');
-        }
-
         return $this->state('authenticated');
-    }
-
-    public function challenge(Request $request, Authenticator $authenticator): JsonResponse
-    {
-        $this->requireBrowser($request);
-        $input = $request->validate(['code' => ['required', 'string', 'max:32'], 'recovery' => ['required', 'boolean']]);
-        $pending = $request->session()->get('identity.challenge');
-        if (! $pending || $pending['expires'] <= now()->timestamp) {
-            $request->session()->forget('identity.challenge');
-            abort(401);
-        }
-        $user = $authenticator->completeChallenge($pending['user'], $pending['version'], $input['code'], $input['recovery']);
-        $this->identity->signIn($request, $user, mfa: true);
-
-        return $this->state('authenticated');
-    }
-
-    public function beginEnrollment(Request $request, Authenticator $authenticator): JsonResponse
-    {
-        abort_unless($request->attributes->get('identity.mfa_enrollment_required'), 403);
-
-        return response()->json(['data' => $authenticator->setup($request->user())])->header('Cache-Control', 'no-store');
-    }
-
-    public function confirmEnrollment(Request $request, Authenticator $authenticator): JsonResponse
-    {
-        abort_unless($request->attributes->get('identity.mfa_enrollment_required'), 403);
-        $input = $request->validate(['code' => ['required', 'string', 'digits:6']]);
-        [$user, $codes] = $authenticator->confirm($request->user(), $input['code']);
-        $this->identity->signIn($request, $user, mfa: true);
-
-        return response()->json(['data' => ['recovery_codes' => $codes]])->header('Cache-Control', 'no-store');
     }
 
     public function activate(Request $request, InvitationService $invitations): Response
@@ -117,7 +69,7 @@ final class IdentityController
         return response()->noContent(202);
     }
 
-    public function reset(Request $request, PrivilegedAudit $audit): Response
+    public function reset(Request $request): Response
     {
         $this->requireBrowser($request);
         $input = $request->validate([
@@ -125,7 +77,7 @@ final class IdentityController
             'password' => $this->passwordRules(), 'password_confirmation' => ['required', 'string'],
         ]);
         $input['email'] = Str::lower($input['email']);
-        DB::transaction(function () use ($input, $audit): void {
+        DB::transaction(function () use ($input): void {
             $user = User::where('email', $input['email'])->lockForUpdate()->first();
             $employee = $user ? $this->access->employee($user) : null;
             if ($user?->email_verified_at === null || $user->firebase_uid !== null || ! $employee?->active
@@ -134,9 +86,6 @@ final class IdentityController
                         'password' => $password, 'remember_token' => Str::random(60),
                         'session_version' => $user->session_version + 1,
                     ])->save();
-                    if ($this->access->requiresMfa($employee)) {
-                        $audit->record($employee, $employee, 'administrator.password_reset', 'Password reset link accepted');
-                    }
                     DB::afterCommit(fn () => event(new PasswordReset($user)));
                 }) !== Password::PASSWORD_RESET) {
                 throw ValidationException::withMessages(['token' => 'This reset link is invalid, expired, or already used.']);

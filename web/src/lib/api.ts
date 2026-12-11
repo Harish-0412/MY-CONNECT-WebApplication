@@ -663,15 +663,6 @@ export const api = {
   async login(payload: Body<"signIn">) {
     return (await mutate<{ data: Data<"signIn"> }>(identityPath + "login", payload)).data.state;
   },
-  async challenge(payload: Body<"completeMfaChallenge">) {
-    return (await mutate<{ data: Data<"completeMfaChallenge"> }>(identityPath + "mfa/challenge", payload)).data.state;
-  },
-  async beginEnrollment() {
-    return (await mutate<{ data: Data<"beginMfaEnrollment"> }>(identityPath + "mfa/enrollment")).data;
-  },
-  async confirmEnrollment(code: string) {
-    return (await mutate<{ data: Data<"confirmMfaEnrollment"> }>(identityPath + "mfa/confirmation", { code })).data;
-  },
   activate(payload: Body<"acceptInvitation">) {
     return mutate<void>(identityPath + "accept-invitation", payload);
   },
@@ -703,4 +694,128 @@ export const api = {
   async resendInvitation(id: string) {
     return (await mutate<{ data: Data<"resendEmployeeInvitation", 202> }>(employeePath(id) + "/resend")).data;
   },
+  async reportOptions() {
+    return (await request<{ data: ReportFilterOptions }>("/api/v1/reports/options")).data;
+  },
+  async reportDashboard(type: ReportDashboardType, params: Record<string, string | number | undefined>) {
+    return (await request<{ data: ReportDashboardResponse }>(`/api/v1/reports/dashboards/${type}?${reportQuery(params)}`)).data;
+  },
+  reportDrillDown(entity: "calls" | "leads" | "tasks" | "dispositions", params: Record<string, string | number | undefined>) {
+    return request<PageResult<Record<string, unknown>> & { entity: string }>(`/api/v1/reports/drill-down/${entity}?${reportQuery(params)}`);
+  },
+  async reportSnapshots() {
+    return (await request<{ data: { snapshots: ReportSnapshot[]; runs: ReportRollupRun[] } }>("/api/v1/reports/snapshots")).data;
+  },
+  async createReportSnapshot(payload: { snapshot_type: "daily" | "hourly" | "manual"; from: string; to: string; reason?: string }) {
+    return (await mutate<{ data: ReportSnapshot }>("/api/v1/reports/snapshots", payload)).data;
+  },
+  async rebuildReportRollups(payload: { from: string; to: string; granularity?: "daily" | "hourly" | "both"; reason: string }) {
+    return (await mutate<{ data: { run_id: string; status: string; rows_written: number } }>("/api/v1/reports/rollups/rebuild", payload)).data;
+  },
+  usageReconciliations(params: Record<string, string | number | undefined> = {}) {
+    return request<PageResult<UsageReconciliationItem>>(`/api/v1/reports/reconciliation/usage?${reportQuery(params)}`);
+  },
+  async runUsageReconciliation(payload: { from: string; to: string }) {
+    return (await mutate<{ data: { counts: Record<string, number>; total_entries: number } }>("/api/v1/reports/reconciliation/usage/run", payload)).data;
+  },
+  async billingReconciliations() {
+    return (await request<{ data: { rate_cards: ProviderRateCard[]; reconciliations: BillingReconciliationItem[] } }>("/api/v1/reports/reconciliation/billing")).data;
+  },
+  async saveRateCard(payload: { provider: string; provider_account_key: string; usage_category: "outbound_voice" | "inbound_voice" | "connected_minute"; rate_per_minute: number; billing_unit_seconds?: number; currency?: string; effective_from: string }) {
+    return (await mutate<{ data: ProviderRateCard }>("/api/v1/reports/reconciliation/billing/rate-cards", payload)).data;
+  },
+  async runBillingReconciliation(payload: { billing_period_start: string; billing_period_end: string; provider: string; provider_account_key: string; usage_category: "outbound_voice" | "inbound_voice" | "connected_minute"; provider_reported_amount?: number | null; review_notes?: string }) {
+    return (await mutate<{ data: BillingReconciliationItem }>("/api/v1/reports/reconciliation/billing/run", payload)).data;
+  },
+  async reviewBillingReconciliation(id: string, payload: { status: "matched" | "variance_flagged" | "approved"; review_notes: string }) {
+    return (await mutate<{ data: BillingReconciliationItem }>(`/api/v1/reports/reconciliation/billing/${id}`, payload, "PATCH")).data;
+  },
+  async listReportExports() {
+    return (await request<{ data: ReportExportItem[] }>("/api/v1/reports/exports")).data;
+  },
+  async requestReportExport(payload: Record<string, unknown>) {
+    return (await mutate<{ data: ReportExportItem }>("/api/v1/reports/exports", payload)).data;
+  },
 };
+
+export type ReportDashboardType = "branch" | "team" | "employee" | "campaign" | "source";
+
+export type ReportFilterOptions = {
+  timezone: string;
+  branches: { id: string; name: string }[];
+  departments: { id: string; branch_id: string; name: string }[];
+  teams: { id: string; branch_id: string; department_id: string | null; name: string }[];
+  employees: { id: string; name: string; role: Role; branch_id: string | null; team_id: string | null }[];
+  campaigns: { id: string; label: string; branch_id: string | null }[];
+  sources: { id: string; label: string; branch_id: string | null }[];
+  stages: { id: string; label: string }[];
+  dispositions: { id: string; label: string }[];
+};
+
+export type ReportSummaryMetrics = {
+  call_count: number;
+  answered_calls: number;
+  answer_rate: number;
+  missed_calls: number;
+  missed_call_rate: number;
+  total_talk_seconds: number;
+  average_talk_time_seconds: number;
+  leads_created: number;
+  lead_conversions: number;
+  conversion_rate: number;
+  tasks_total: number;
+  tasks_completed: number;
+  follow_up_completion_rate: number;
+  dispositions_total: number;
+  dispositions_completed: number;
+  disposition_completion_rate: number;
+  first_response_time_seconds: number | null;
+  productivity: { actions_completed: number; active_agents: number; calls_per_agent: number };
+  lead_ageing: { open_leads: number; average_age_hours: number; buckets: Record<string, number> };
+};
+
+export type ReportBreakdownRow = {
+  dimension_id: string;
+  dimension_label: string;
+  call_count: number;
+  answered_calls: number;
+  answer_rate: number;
+  missed_calls: number;
+  missed_call_rate: number;
+  average_talk_time_seconds: number;
+  leads_created: number;
+  lead_conversions: number;
+  conversion_rate: number;
+  tasks_total: number;
+  tasks_completed: number;
+  follow_up_completion_rate: number;
+  dispositions_total: number;
+  dispositions_completed: number;
+  disposition_completion_rate: number;
+  first_response_time_seconds: number | null;
+  productivity_actions: number;
+};
+
+export type ReportDashboardResponse = {
+  dashboard_type: ReportDashboardType;
+  filters: Record<string, string | null>;
+  summary: ReportSummaryMetrics;
+  series: { bucket: string; call_count: number; answered_calls: number; missed_calls: number; leads_created: number; lead_conversions: number; tasks_completed: number }[];
+  rows: ReportBreakdownRow[];
+  meta: Pagination;
+};
+
+export type ReportSnapshot = { id: string; snapshot_type: string; period_from: string; period_to: string; timezone: string; revision: number; immutable_hash: string; reason: string | null; created_at: string };
+export type ReportRollupRun = { id: string; granularity: string; bucket_from: string; bucket_to: string; status: string; rows_written: number; reason: string | null; started_at: string; finished_at: string | null };
+export type UsageReconciliationItem = { id: string; provider: string; provider_account_key: string; call_session_id: string | null; provider_call_id: string | null; discrepancy_type: string; internal_direction: string | null; provider_direction: string | null; internal_status: string | null; provider_status: string | null; internal_duration_seconds: number | null; provider_duration_seconds: number | null; billable_duration_seconds: number | null; calculated_cost: number | null; provider_cost: number | null; resolution_status: string; usage_period_start: string };
+export type ProviderRateCard = { id: string; provider: string; provider_account_key: string; usage_category: string; rate_per_minute: number; billing_unit_seconds: number; currency: string; effective_from: string; active: boolean };
+export type BillingReconciliationItem = { id: string; billing_period_start: string; billing_period_end: string; provider: string; provider_account_key: string; usage_category: string; quantity: number; rate_source: string; calculated_amount: number; provider_reported_amount: number | null; variance: number | null; cost_basis: string; status: string; review_notes: string | null; created_at: string };
+export type ReportExportItem = { id: string; dashboard_type: ReportDashboardType; format: "csv" | "xlsx"; status: "queued" | "processing" | "completed" | "failed" | "expired"; row_count: number; size_bytes: number | null; error_message: string | null; expires_at: string | null; created_at: string };
+
+function reportQuery(params: Record<string, string | number | undefined>) {
+  const qs = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== "") qs.set(key, String(value));
+  }
+  return qs.toString();
+}

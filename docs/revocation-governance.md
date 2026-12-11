@@ -10,12 +10,12 @@ An administrator supplies a reason when deactivating staff or changing their acc
 
 ## T1-06 · Privileged controls
 
-1. Provision the first Super Admin with the existing workforce:bootstrap command. After activation, enroll an authenticator and save the one-use recovery codes securely.
-2. From an authenticated Super Admin session, POST /api/v1/governance/administrators with the second person’s name, email, and reason. The invitation belongs to the authenticated administrator’s organization. Have the second person activate it and enroll MFA. GET /api/v1/governance/administrators shows ready once both steps are complete.
-3. Confirm the second administrator can sign in independently. Verify a recovery code can satisfy the MFA challenge once. Keep both administrators ready before pilot.
-4. To deactivate an administrator, send their current revision and a reason to POST /api/v1/governance/administrators/{employee}/deactivate. The organization lock serializes changes, and the service checks the actor again after acquiring the lock. The API returns LAST_ACTIVE_SUPER_ADMIN if the change would leave the organization without an active administrator with confirmed MFA. Pending invitations and pending enrollment do not count.
+1. Provision the first Super Admin with the existing workforce:bootstrap command. After activation, keep the account credentials safe.
+2. From an authenticated Super Admin session, POST /api/v1/governance/administrators with the second person’s name, email, and reason. The invitation belongs to the authenticated administrator’s organization. Have the second person activate it. GET /api/v1/governance/administrators shows ready once activation is complete.
+3. Confirm the second administrator can sign in independently. Keep both administrators active before pilot.
+4. To deactivate an administrator, send their current revision and a reason to POST /api/v1/governance/administrators/{employee}/deactivate. The organization lock serializes changes, and the service checks the actor again after acquiring the lock. The API returns LAST_ACTIVE_SUPER_ADMIN if the change would leave the organization without an active administrator. Pending invitations do not count.
 
-Open **Administrators** in the workspace to invite a Super Admin, resend an invitation, review enrollment, or deactivate an administrator with a reason. **Privileged audit** shows the actor, action, target, scope, event time and reason. Filter it by employee ID to review one employee’s history. The API uses target_type and target_id for employee and organization-structure targets. Employee entries also carry target_employee_id. Provider credential changes and bulk-export approval rules remain product decisions for their dependent work. [Tier 1 handoff](developer-a-tier1-handoff.md)
+Open **Administrators** in the workspace to invite a Super Admin, resend an invitation, review status, or deactivate an administrator with a reason. **Privileged audit** shows the actor, action, target, scope, event time and reason. Filter it by employee ID to review one employee’s history. The API uses target_type and target_id for employee and organization-structure targets. Employee entries also carry target_employee_id. Provider credential changes and bulk-export approval rules remain product decisions for their dependent work. [Tier 1 handoff](developer-a-tier1-handoff.md)
 
 ## Verification
 
@@ -25,4 +25,4 @@ Run the identity and workforce suite against a fresh deployment with the real ga
 pnpm --dir web test:e2e tier1.spec.ts
 ~~~
 
-The T1-05/T1-06 browser journey opens real streams in separate browser contexts, changes and removes scope, verifies that authorized delivery continues, and races two administrator deactivations. The PHP suite covers event durability and rollback, scoped audit reads, and attempts to deactivate the last ready administrator. Browser runs use newly provisioned records with the Phase 0 demo disabled.
+The T1-05/T1-06 browser journey opens real streams in separate browser contexts, changes and removes scope, verifies that authorized delivery continues, and races two administrator deactivations. The PHP suite covers event durability and rollback, scoped audit reads, and attempts to deactivate the last active administrator. Browser runs use newly provisioned records with the Phase 0 demo disabled.

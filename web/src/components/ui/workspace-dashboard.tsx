@@ -1,7 +1,7 @@
 "use client";
 
 import "@fontsource-variable/urbanist";
-import { ArrowUpRight, Activity, BookOpen, Building2, Contact, FileUp, LayoutGrid, ListChecks, Lock, LogOut, Bell, Menu, Moon, PhoneCall, Settings2, ShieldCheck, Sun, X, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Activity, BarChart3, BookOpen, Building2, Contact, FileUp, LayoutGrid, ListChecks, Lock, LogOut, Bell, Menu, Moon, PhoneCall, Settings2, ShieldCheck, Sun, X, type LucideIcon } from "lucide-react";
 import { LayoutGroup, MotionConfig, motion } from "motion/react";
 import Link from "../app-link";
 import { useRef, useState, type ReactNode } from "react";
@@ -12,7 +12,7 @@ import styles from "./workspace-dashboard.module.css";
 
 export const easeOut: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
-type WorkspaceSection = "workspace" | "telephony" | "customers" | "imports" | "assignments" | "privacy" | "communications" | "readiness" | "organization" | "administrators" | "audit" | "catalog";
+type WorkspaceSection = "workspace" | "telephony" | "reports" | "customers" | "imports" | "assignments" | "privacy" | "communications" | "readiness" | "organization" | "administrators" | "audit" | "catalog";
 
 type NavigationItem = {
   id: WorkspaceSection;
@@ -27,6 +27,7 @@ const navigation: NavigationItem[] = [
   { id: "workspace", label: "Overview", icon: LayoutGrid },
   { id: "organization", label: "Organization structure", icon: Building2, permission: "structure.read" },
   { id: "telephony", label: "Calling workspace", icon: PhoneCall, permission: "telephony.read" },
+  { id: "reports", label: "Reports & cost", icon: BarChart3, permission: "crm.read" },
   { id: "customers", label: "Customer directory", icon: Contact, permission: "crm.read", hidden: true },
   { id: "imports", label: "Spreadsheet import", icon: FileUp, permission: "crm.import", hidden: true },
   { id: "assignments", label: "Assignment queue", icon: ListChecks, permission: "crm.assign", hidden: true },

@@ -8,6 +8,6 @@ final class LastActiveSuperAdmin extends ConflictHttpException
 {
     public function __construct()
     {
-        parent::__construct('Keep at least one active Super Admin with confirmed MFA.');
+        parent::__construct('Keep at least one active Super Admin.');
     }
 }

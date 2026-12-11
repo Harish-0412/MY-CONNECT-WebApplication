@@ -18,7 +18,7 @@ final class BranchCrmTest extends TestCase
     {
         parent::setUp();
         $this->seed();
-        DB::table('users')->update(['email_verified_at' => now(), 'mfa_confirmed_at' => now()]);
+        DB::table('users')->update(['email_verified_at' => now()]);
         config(['crm.index_key' => base64_encode(random_bytes(32))]);
     }
 
@@ -26,7 +26,7 @@ final class BranchCrmTest extends TestCase
     {
         $user = User::where('email', $employee.'@example.test')->firstOrFail();
         $this->actingAs($user)->withHeader('Origin', 'http://localhost')
-            ->withSession(['identity.version' => $user->session_version, 'identity.mfa' => true]);
+            ->withSession(['identity.version' => $user->session_version]);
     }
 
     private function enquiry(array $values = []): array
@@ -69,7 +69,7 @@ final class BranchCrmTest extends TestCase
         $this->assertEquals([$new->id], DB::table('crm_contacts')->distinct()->pluck('phone_index_id')->all());
         DB::table('organizations')->insert(['id' => 'elsewhere', 'name' => 'Remote', 'timezone' => 'UTC']);
         DB::table('branches')->insert(['id' => 'elsewhere-b', 'organization_id' => 'elsewhere', 'name' => 'Remote']);
-        $other = User::factory()->create(['email' => 'remote@example.test', 'email_verified_at' => now(), 'mfa_confirmed_at' => now()]);
+        $other = User::factory()->create(['email' => 'remote@example.test', 'email_verified_at' => now()]);
         DB::table('employees')->insert(['id' => 'remote', 'user_id' => $other->id, 'organization_id' => 'elsewhere', 'role' => 'super_admin', 'active' => true]);
         $this->signIn('remote');
         $this->postJson('/api/v1/crm/leads', $this->enquiry(['branch_id' => 'elsewhere-b', 'owner_id' => null]))->assertCreated();

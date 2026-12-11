@@ -22,10 +22,6 @@ final class RegistrationController
         $user = User::where('firebase_uid', $identity->uid)->first();
         if ($user === null) {
             $existing = User::where('email', $identity->email)->first();
-            if ($existing === null && config('identity.require_mfa') && ! $identity->totpVerified) {
-                return $this->state($identity->totpEnrolled ? 'firebase_mfa_required' : 'firebase_mfa_enrollment');
-            }
-
             return $this->state(match (true) {
                 $existing === null => 'onboarding',
                 $existing->email_verified_at === null => 'invitation_required',
@@ -54,9 +50,6 @@ final class RegistrationController
             'branch' => ['required', 'string', 'max:150'],
         ]);
         $identity = $this->firebase($request);
-        if (config('identity.require_mfa') && ! $identity->totpVerified) {
-            return $this->state($identity->totpEnrolled ? 'firebase_mfa_required' : 'firebase_mfa_enrollment');
-        }
         $user = $registration->register($input['organization'], $input['timezone'], $input['branch'], $input['name'], $identity);
 
         return $this->open($request, $user, $identity, 201);
@@ -74,19 +67,13 @@ final class RegistrationController
     {
         abort_unless($user->firebase_uid === $identity->uid && $user->email_verified_at !== null, 403);
         $employee = $this->access->current($user);
-        if ($this->access->requiresMfa($employee) && ! $identity->totpVerified) {
-            return $this->state($identity->totpEnrolled ? 'firebase_mfa_required' : 'firebase_mfa_enrollment');
-        }
-        if ($identity->totpVerified && $user->mfa_confirmed_at === null) {
-            User::whereKey($user->id)->whereNull('mfa_confirmed_at')->update(['mfa_confirmed_at' => now('UTC')]);
-        }
         $session = $request->session();
         if ($request->user()?->id !== $user->id || $session->get('identity.version') !== $user->session_version
             || $session->get('identity.firebase_expires_at', 0) <= now()->timestamp
             || $this->browser->revoked($session->getId())) {
-            $this->browser->signIn($request, $user, mfa: $identity->totpVerified);
+            $this->browser->signIn($request, $user);
         } else {
-            $this->browser->recordProof($request, $user, $identity->totpVerified);
+            $this->browser->recordProof($request, $user);
         }
         $session->put('identity.firebase_expires_at', $identity->expiresAt);
 

@@ -38,10 +38,7 @@ Set your password
 Next steps
 1. Open the link.
 2. Set a password with at least {{ $minimumPasswordLength }} characters.
-@if ($requiresMfa)
-3. Set up two-step sign-in with your authenticator app.
-@endif
-4. Sign in to MY CONNECT.
+3. Sign in to MY CONNECT.
 
 @if ($expiresAt)
 This link expires on {{ $expiresAt }} ({{ $hours > 1 ? $hours.' hours' : $minutes.' minutes' }} after it was sent). It works one time only.

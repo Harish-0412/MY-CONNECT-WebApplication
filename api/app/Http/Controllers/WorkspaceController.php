@@ -17,8 +17,7 @@ class WorkspaceController
     public function me(Request $request): JsonResponse
     {
         $employee = $request->attributes->get('workforce.employee');
-        $enrollment = $request->attributes->get('identity.mfa_enrollment_required');
-        $permissions = $enrollment ? [] : $this->access->permissions($employee, $this->identity->demo($request));
+        $permissions = $this->access->permissions($employee, $this->identity->demo($request));
 
         return response()->json(['data' => [
             'employee_id' => $employee->id,
@@ -35,7 +34,6 @@ class WorkspaceController
                 'team_name' => $employee->team_name,
             ],
             'permissions' => $permissions,
-            'mfa_enrollment_required' => $enrollment,
         ]]);
     }
 

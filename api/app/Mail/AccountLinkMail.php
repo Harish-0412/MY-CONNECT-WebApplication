@@ -31,7 +31,6 @@ final class AccountLinkMail extends Mailable
         public ?string $expiresAt = null,
         public int $invitationMinutes = 1440,
         public int $minimumPasswordLength = 12,
-        public bool $requiresMfa = false,
         public string $supportEmail = '',
     ) {
         $this->to($recipientEmail, $recipientName);
@@ -74,7 +73,6 @@ final class AccountLinkMail extends Mailable
             'hours' => intdiv($this->invitationMinutes, 60),
             'minutes' => $this->invitationMinutes,
             'minimumPasswordLength' => $this->minimumPasswordLength,
-            'requiresMfa' => $this->requiresMfa,
             'supportEmail' => $this->supportEmail,
         ];
     }

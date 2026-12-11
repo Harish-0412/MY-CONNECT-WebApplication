@@ -4,7 +4,7 @@ test("calling workspace separates lead and manual dialling", async ({ page }) =>
   await page.route("**/api/v1/**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const data = pathname === "/api/v1/me" ? {
-      employee_id: "member-1", firebase_uid: null, mfa_enrollment_required: false,
+      employee_id: "member-1", firebase_uid: null,
       name: "Test Member", role: "employee",
       scope: { organization_id: "org-1", organization_name: "Test Workspace", branch_id: "branch-1",
         branch_name: "Main branch", team_id: "team-1", team_name: "Intake" },

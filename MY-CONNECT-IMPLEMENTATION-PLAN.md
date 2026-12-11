@@ -36,7 +36,7 @@ Use a Laravel modular monolith with Next.js, MySQL, Redis, a worker and schedule
 | Workstream | Developer A | Developer B |
 | --- | --- | --- |
 | Shared setup | Web shell, accessibility conventions, typed API client, and browser test harness. | Laravel, database, Redis, workers, local containers, staging, CI, and provider evaluation. |
-| Tier 1 | Access scope, authorization fixtures, role workspaces, branch/team screens and APIs, workforce screens. | Sanctum, invitations, MFA, employee lifecycle APIs, extension allocation, offboarding, audit storage, and session/channel revocation. |
+| Tier 1 | Access scope, authorization fixtures, role workspaces, branch/team screens and APIs, workforce screens. | Sanctum, invitations, employee lifecycle APIs, extension allocation, offboarding, audit storage, and session/channel revocation. |
 | Tier 2 | Customer and lead workflows, pipeline/configuration, source/campaign tracking, consent and privacy request screens and APIs. | Private identity lookup, spreadsheet processing, dedupe, export hardening, assignment engine, concurrency, and assignment history. |
 | Tier 3 | Inbound routing and provider fallback configuration, schedules and availability, missed-call queue, disposition workflow, operational dashboards. | Provider adapter, outbound admission and cost limits, event inbox and reconciliation, recording processing and playback authorization, usage collection. |
 | Verification | Own joint demo scripts and the browser journey across roles, plus inbound failure tests. | Own the worker, API, concurrency, provider, and outbound failure test suites. Each developer tests their own feature before handoff. |
@@ -87,12 +87,12 @@ Publish `pass`, `failed`, or `waiting on provider` for each result. Build Tier 1
 
 | Ticket | Owner | Implement | Handoff or acceptance |
 | --- | --- | --- | --- |
-| T1-01 Identity | B | Sanctum stateful SPA auth, invitations, password reset, session rotation, logout, and MFA for privileged administrators. Serve the browser and API through a same-origin gateway or same-site configured domains. Use a Secure, HttpOnly session cookie and the separate CSRF token flow. | A integrates `/me`, invitation, login, MFA, and recovery states. Verify CSRF and revoked sessions in staging. [Laravel Sanctum documentation](https://laravel.com/docs/13.x/sanctum) |
+| T1-01 Identity | B | Sanctum stateful SPA auth, invitations, password reset, session rotation, logout, and privileged session checks. Serve the browser and API through a same-origin gateway or same-site configured domains. Use a Secure, HttpOnly session cookie and the separate CSRF token flow. | A integrates `/me`, invitation, login, and recovery states. Verify CSRF and revoked sessions in staging. [Laravel Sanctum documentation](https://laravel.com/docs/13.x/sanctum) |
 | T1-02 Access scope | A | One request-level access scope service for organization, branch, team, and own-work membership. Combine it with action policies and scoped queries. Reuse it for nested details, reports, export jobs, and real-time channel authorization. | B integrates the scope contract with session and channel revocation. Generate role and target-scope cases from the route inventory. |
 | T1-03 Organization and workspace | A | Organization/branch/department/team CRUD, membership administration, role navigation, and dashboard shells. Branch Admin appointment stays organization-scoped. | Each role sees the correct workspace. API access tests also exercise direct requests that bypass navigation. |
 | T1-04 Employee lifecycle | B for API, A for UI | Employee invitation, team membership, role assignment, encrypted endpoint storage, globally unique extensions, and active status. Separate employee identity from dated membership. Retire extensions permanently and preserve prior assignments. | Branch Admin onboards, edits, moves, and deactivates a test employee. The employee's old extension remains reserved. |
 | T1-05 Revocation and history | B | Deactivation and scope changes update a session/access version and revoke affected sessions. Make real-time disconnect or immediate delivery revocation enforceable on the server. Publish an offboarding event to remove routing eligibility and queue work reassignment. | Test an already-connected browser losing protected API and channel access. Tiers 2 and 3 add consumers for leads, tasks, dispositions, and routing. |
-| T1-06 Privileged controls | B for policy and audit, A for UI | Bootstrap two separate Super Admin accounts before pilot, enforce administrator MFA, capture actor/action/target/scope/time and required reasons, and record privileged changes. Protect against unintentionally losing the last active Super Admin. | Test MFA, audit visibility, and administrator recovery. Decide whether provider credential changes and bulk exports require a second approver. |
+| T1-06 Privileged controls | B for policy and audit, A for UI | Bootstrap two separate Super Admin accounts before pilot, enforce administrator controls, capture actor/action/target/scope/time and required reasons, and record privileged changes. Protect against unintentionally losing the last active Super Admin. | Test audit visibility, and administrator recovery. Decide whether provider credential changes and bulk exports require a second approver. |
 
 ### Data, response, and test contracts
 
@@ -104,7 +104,7 @@ Publish `pass`, `failed`, or `waiting on provider` for each result. Build Tier 1
 ### Tier 1 exit checks
 
 - [ ] CI and staging deploy from a clean checkout. Both teammates can reset the two-branch fixture.
-- [ ] Each of the four roles completes sign-in and sees its allowed workspace. Administrator MFA and invitation expiry are tested.
+- [ ] Each of the four roles completes sign-in and sees its allowed workspace. Administrator invitation expiry is tested.
 - [ ] Branch and team boundaries hold on lists, direct access, nested records, and available private channels. The generated policy suite runs in CI.
 - [ ] Removing access stops an existing session and protected real-time delivery. A new employee receives a fresh extension after a prior employee is deactivated.
 - [ ] Two distinct Super Admin accounts exist in the pilot configuration, recovery is documented, and privileged changes produce scoped audit entries.

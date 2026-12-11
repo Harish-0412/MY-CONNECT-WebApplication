@@ -621,6 +621,7 @@ final class CallService
         $this->access->authorize($actor, 'governance.manage');
 
         $page = DB::table('provider_event_inbox')
+            ->where('organization_id', $actor->organization_id)
             ->orderByDesc('received_at')
             ->orderByDesc('id')
             ->paginate(25, [

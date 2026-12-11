@@ -46,8 +46,6 @@ final class AccountLink extends Notification implements ShouldBeEncrypted, Shoul
             expiresAt: $this->invitation ? $expiresAt : null,
             invitationMinutes: $minutes,
             minimumPasswordLength: (int) config('identity.minimum_password_length'),
-            requiresMfa: $this->invitation && config('identity.require_mfa')
-                && in_array($this->assignment['role'] ?? '', ['super_admin', 'branch_admin'], true),
             supportEmail: (string) config('mail.from.address'),
         );
     }

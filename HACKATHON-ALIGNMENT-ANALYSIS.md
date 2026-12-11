@@ -29,7 +29,7 @@
 - **Implemented:**
   - Organization-wide dashboard ([WorkspaceOverview](web/src/components/ui/workspace-overview.tsx)).
   - Multi-branch, department, and team CRUD with optimistic locking and audit trails ([OrganizationController.php](api/app/Http/Controllers/OrganizationController.php)).
-  - Employee and administrator management, MFA enforcement, session revocation, and privileged audit log ([GovernanceController.php](api/app/Http/Controllers/GovernanceController.php)).
+  - Employee and administrator management, session revocation, and privileged audit log ([GovernanceController.php](api/app/Http/Controllers/GovernanceController.php)).
   - Global CRM visibility and staging readiness checks ([Readiness.php](api/app/Readiness/Readiness.php)).
 - **Missing / Gaps:**
   - **No UI or API to configure central telephony provider accounts or virtual numbers** — Exotel credentials and `EXOTEL_TEST_NUMBERS` come strictly from `.env` ([telephony.php](api/config/telephony.php#L54-L63)).

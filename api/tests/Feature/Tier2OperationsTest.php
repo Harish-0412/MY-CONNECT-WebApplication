@@ -18,7 +18,7 @@ final class Tier2OperationsTest extends TestCase
     {
         parent::setUp();
         $this->seed();
-        DB::table('users')->update(['email_verified_at' => now(), 'mfa_confirmed_at' => now()]);
+        DB::table('users')->update(['email_verified_at' => now()]);
         config(['crm.index_key' => base64_encode(random_bytes(32)), 'crm.import_max_rows' => 50]);
     }
 
@@ -26,7 +26,7 @@ final class Tier2OperationsTest extends TestCase
     {
         $user = User::where('email', $employee.'@example.test')->firstOrFail();
         $this->actingAs($user)->withHeader('Origin', 'http://localhost')
-            ->withSession(['identity.version' => $user->session_version, 'identity.mfa' => true]);
+            ->withSession(['identity.version' => $user->session_version]);
     }
 
     private function enquiry(array $values = []): array
@@ -112,6 +112,16 @@ final class Tier2OperationsTest extends TestCase
         $this->post('/api/v1/crm/imports', ['branch_id' => 'bengaluru', 'request_id' => (string) Str::uuid(),
             'file' => UploadedFile::fake()->createWithContent('ok.csv', "title,name,phone,country\nA,B,+12025550198,US\n")],
             ['Accept' => 'application/json'])->assertForbidden();
+    }
+
+    public function test_csv_formula_prefixes_are_rejected_before_any_import_is_committed(): void
+    {
+        $this->signIn('mira');
+        foreach (['+1+1', '-2', "\t=cmd", "\r=cmd"] as $unsafe) {
+            $preview = $this->upload("title,name,phone,country\nUnsafe,Asha,{$unsafe},IN\n");
+            $this->assertSame(1, $preview['totals']['rejected']);
+            $this->assertSame(0, $preview['totals']['accepted']);
+        }
     }
 
     public function test_manual_and_round_robin_assignment_keep_versions_and_history(): void

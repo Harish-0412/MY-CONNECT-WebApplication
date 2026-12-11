@@ -2,14 +2,13 @@
 
 ## Firebase onboarding
 
-New workspace owners start at `/register`. Firebase Authentication sends the mailbox-verification link and handles password reset and authenticator enrollment. The API exchanges a verified Firebase ID token for a same-origin workspace session. Super Admin and Branch Admin sessions require proof of a completed TOTP challenge. Each new workspace starts with the branch and business time zone chosen during onboarding.
+New workspace owners start at `/register`. Firebase Authentication sends the mailbox-verification link and handles password reset. The API exchanges a verified Firebase ID token for a same-origin workspace session. Each new workspace starts with the branch and business time zone chosen during onboarding.
 
 Configure project `my-connect-63690` before accepting registrations.
 
 1. Enable Email/Password authentication and configure the Firebase password policy and email templates. Add the deployment hostname to Firebase Authentication’s authorized domains. [Firebase email authentication](https://firebase.google.com/docs/auth/web/password-auth) · [Authorized email action domains](https://firebase.google.com/docs/auth/web/passing-state-in-email-actions)
-2. Enable Identity Platform and TOTP for the project using authorized project credentials. If an administrator loses their authenticator, an authorized Firebase operator verifies their identity and resets the factor so they can enroll again. [TOTP setup](https://firebase.google.com/docs/auth/web/totp-mfa)
-3. Provision the default Cloud Firestore database and deploy the `workspaceOnboarding` rules. For a database with existing rules, merge that collection’s rules into the deployed ruleset before publishing. The collection stores owner-only onboarding details and dashboard preferences. The Laravel database provides branch, workforce, CRM and audit records. [Onboarding rules](../firestore.rules)
-4. Run the Laravel migrations. Use a controlled mailbox to verify signup, email delivery, authenticator enrollment, sign-in, password reset, and a saved dashboard preference after reload. Time the flow from registration to the dashboard on a phone, including the email and authenticator steps.
+2. Provision the default Cloud Firestore database and deploy the `workspaceOnboarding` rules. For a database with existing rules, merge that collection’s rules into the deployed ruleset before publishing. The collection stores owner-only onboarding details and dashboard preferences. The Laravel database provides branch, workforce, CRM and audit records. [Onboarding rules](../firestore.rules)
+3. Run the Laravel migrations. Use a controlled mailbox to verify signup, email delivery, sign-in, password reset, and a saved dashboard preference after reload. Time the flow from registration to the dashboard on a phone, including the email step.
 
 Invited staff open the workspace invitation delivered by the Laravel mail queue. They sign up or sign in with the invited email and verify it with Firebase. The API checks both proofs before attaching the invited role and scope. Previously activated Laravel accounts can sign in at `/?auth=legacy` and request recovery at `/forgot-password?auth=legacy`.
 
@@ -22,7 +21,7 @@ docker compose exec --user www-data api php artisan workforce:bootstrap "Your or
 docker compose exec --user www-data api php artisan workforce:add-team "organization-id-from-bootstrap" "Branch name" "Team name"
 ~~~
 
-Open the invitation from the SMTP inbox and create a Firebase account with the invited email. Verify the address, return to the invitation, and enroll an authenticator for administrator access. After sign-in, open **Organization structure** and choose **Employee management** to invite staff, change team or role, configure a callable endpoint, inspect dated memberships, or deactivate a member. The server supplies the permitted roles, branches, and teams for the current administrator.
+Open the invitation from the SMTP inbox and create a Firebase account with the invited email. Verify the address, return to the invitation, and finish activation. After sign-in, open **Organization structure** and choose **Employee management** to invite staff, change team or role, configure a callable endpoint, inspect dated memberships, or deactivate a member. The server supplies the permitted roles, branches, and teams for the current administrator.
 
 If a pending invitation expires, use **Resend invitation** or the operator command for an initial administrator. A replacement link invalidates the prior one.
 
@@ -44,7 +43,7 @@ See the [revocation and governance runbook](revocation-governance.md) for channe
 
 ## Verify a deployed build
 
-Run the legacy access regression on a disposable stack with fixture sign-in disabled and `IDENTITY_ALLOW_LEGACY_ACTIVATION=true`. The Playwright journey creates an organization and two branches through the operator commands, then uses the browser and API to exercise legacy activation, MFA recovery, branch scope and offboarding. The Firebase release check uses the controlled mailbox journey above.
+Run the legacy access regression on a disposable stack with fixture sign-in disabled and `IDENTITY_ALLOW_LEGACY_ACTIVATION=true`. The Playwright journey creates an organization and two branches through the operator commands, then uses the browser and API to exercise legacy activation, branch scope and offboarding. The Firebase release check uses the controlled mailbox journey above.
 
 ~~~sh
 pnpm --dir web exec playwright install chromium

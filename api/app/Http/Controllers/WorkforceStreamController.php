@@ -29,11 +29,10 @@ final class WorkforceStreamController
         $user = $request->user();
         $session = $request->session();
         $sessionId = $session->getId();
-        $mfa = $session->get('identity.mfa') === true;
         $binding = [$employee->organization_id, $employee->id, $user->session_version];
         [$cursor, $notifCursor] = $this->resumeCursors($request->header('Last-Event-ID'), $binding);
 
-        return response()->stream(function () use ($user, $session, $sessionId, $mfa, $binding, $cursor, $notifCursor): void {
+        return response()->stream(function () use ($user, $session, $sessionId, $binding, $cursor, $notifCursor): void {
             $ends = hrtime(true) + max(5, config('identity.stream_seconds')) * 1_000_000_000;
             $poll = max(100, config('identity.stream_poll_ms')) * 1000;
             $started = false;
@@ -48,7 +47,7 @@ final class WorkforceStreamController
                 }
 
                 // The shared user lock orders authorization and frame emission against version changes.
-                $authorized = DB::transaction(function () use ($user, $sessionId, $mfa, $binding, &$cursor, &$notifCursor, &$started, &$lastWrite): bool {
+                $authorized = DB::transaction(function () use ($user, $sessionId, $binding, &$cursor, &$notifCursor, &$started, &$lastWrite): bool {
                     $current = User::whereKey($user->id)->sharedLock()->first();
                     if (! $current || $current->session_version !== $user->session_version || $current->email_verified_at === null
                         || $this->identity->revoked($sessionId)) {
@@ -56,8 +55,7 @@ final class WorkforceStreamController
                     }
                     $employee = $this->access->employee($current);
                     if (! $employee?->active || ! $this->access->validScope($employee)
-                        || $employee->organization_id !== $binding[0] || $employee->id !== $binding[1]
-                        || ($this->access->requiresMfa($employee) && (! $mfa || $current->mfa_confirmed_at === null))) {
+                        || $employee->organization_id !== $binding[0] || $employee->id !== $binding[1]) {
                         return false;
                     }
                     $cursor ??= (int) $this->events->visibleTo($employee)->max('id');

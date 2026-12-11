@@ -14,6 +14,7 @@ use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\ReadinessController;
 use App\Http\Controllers\RegistrationController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\TelephonyController;
 use App\Http\Controllers\TelephonyWebhookController;
@@ -39,19 +40,14 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/register', [RegistrationController::class, 'store']);
         Route::post('/firebase/session', [RegistrationController::class, 'session']);
         Route::post('/firebase/accept-invitation', [RegistrationController::class, 'accept']);
-        Route::post('/mfa/challenge', [IdentityController::class, 'challenge']);
         Route::post('/accept-invitation', [IdentityController::class, 'activate']);
         Route::post('/forgot-password', [IdentityController::class, 'requestReset']);
         Route::post('/reset-password', [IdentityController::class, 'reset']);
-        Route::middleware(['auth:sanctum', RequireIdentitySession::class.':enrollment'])->group(function (): void {
-            Route::post('/mfa/enrollment', [IdentityController::class, 'beginEnrollment']);
-            Route::post('/mfa/confirmation', [IdentityController::class, 'confirmEnrollment']);
-        });
     });
     Route::get('/workforce/events', WorkforceStreamController::class)
         ->middleware(['auth:sanctum', RequireIdentitySession::class.':workforce', 'throttle:30,1']);
     Route::middleware(['auth:sanctum', 'cache.headers:no_store'])->group(function (): void {
-        Route::get('/me', [WorkspaceController::class, 'me'])->middleware(RequireIdentitySession::class.':enrollment');
+        Route::get('/me', [WorkspaceController::class, 'me'])->middleware(RequireIdentitySession::class);
         Route::get('/dashboard', DashboardController::class)->middleware(RequireIdentitySession::class.':workforce');
         Route::get('/workspace', [WorkspaceController::class, 'index'])->middleware(RequireIdentitySession::class);
         Route::get('/workspace/{employee}', [WorkspaceController::class, 'show'])->middleware(RequireIdentitySession::class);
@@ -177,6 +173,25 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/policies', [WorkflowController::class, 'policies']);
             Route::put('/policies', [WorkflowController::class, 'savePolicy']);
             Route::get('/tasks', [WorkflowController::class, 'tasks']);
+        });
+        Route::prefix('reports')->middleware(RequireIdentitySession::class.':workforce')->controller(ReportController::class)->group(function (): void {
+            Route::get('/options', 'options');
+            Route::get('/dashboards/{type}', 'dashboard');
+            Route::get('/drill-down/{entity}', 'drillDown');
+            Route::get('/snapshots', 'snapshots');
+            Route::post('/snapshots', 'createSnapshot');
+            Route::post('/rollups/rebuild', 'rebuildRollups');
+            Route::get('/reconciliation/usage', 'usageReconciliation');
+            Route::post('/reconciliation/usage/ingest', 'ingestProviderUsage');
+            Route::post('/reconciliation/usage/run', 'runUsageReconciliation');
+            Route::get('/reconciliation/billing', 'billing');
+            Route::post('/reconciliation/billing/rate-cards', 'saveRateCard');
+            Route::post('/reconciliation/billing/run', 'reconcileBilling');
+            Route::patch('/reconciliation/billing/{id}', 'reviewBilling');
+            Route::get('/exports', 'listExports');
+            Route::post('/exports', 'requestExport')->middleware('throttle:20,1');
+            Route::get('/exports/{id}', 'exportStatus');
+            Route::get('/exports/{id}/download', 'downloadExport');
         });
     });
 });

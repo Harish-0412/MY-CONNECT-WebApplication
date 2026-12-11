@@ -150,73 +150,6 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/IdentityState' }
         '422': { $ref: '#/components/responses/Error' }
-  /api/v1/identity/mfa/challenge:
-    post:
-      operationId: completeMfaChallenge
-      security: []
-      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [code, recovery]
-              properties:
-                code: { type: string }
-                recovery: { type: boolean }
-      responses:
-        '200': { $ref: '#/components/responses/IdentityState' }
-        '401': { $ref: '#/components/responses/Error' }
-        '422': { $ref: '#/components/responses/Error' }
-  /api/v1/identity/mfa/enrollment:
-    post:
-      operationId: beginMfaEnrollment
-      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
-      responses:
-        '200':
-          description: Setup information for the current pending administrator enrollment
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [data]
-                properties:
-                  data:
-                    type: object
-                    required: [secret, qr_code]
-                    properties:
-                      secret: { type: string }
-                      qr_code: { type: string }
-        '403': { $ref: '#/components/responses/Error' }
-  /api/v1/identity/mfa/confirmation:
-    post:
-      operationId: confirmMfaEnrollment
-      parameters: [{ $ref: '#/components/parameters/CsrfHeader' }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [code]
-              properties:
-                code: { type: string }
-      responses:
-        '200':
-          description: One-time display of administrator recovery codes
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [data]
-                properties:
-                  data:
-                    type: object
-                    required: [recovery_codes]
-                    properties:
-                      recovery_codes: { type: array, items: { type: string } }
-        '422': { $ref: '#/components/responses/Error' }
   /api/v1/identity/register:
     post:
       operationId: registerWorkspace
@@ -1928,6 +1861,150 @@ paths:
                   data: { type: array, items: { $ref: '#/components/schemas/TelephonyTask' } }
                   meta: { $ref: '#/components/schemas/Pagination' }
         '403': { $ref: '#/components/responses/Error' }
+  /api/v1/reports/options:
+    get:
+      operationId: reportOptions
+      summary: List role-scoped reporting filter options
+      responses:
+        '200': { description: Scoped filter options }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/reports/dashboards/{type}:
+    get:
+      operationId: reportDashboard
+      summary: Read scoped reporting dashboard summary, series and breakdown
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema: { type: string, enum: [branch, team, employee, campaign, source] }
+      responses:
+        '200': { description: Dashboard metrics }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/reports/drill-down/{entity}:
+    get:
+      operationId: reportDrillDown
+      summary: Read paginated drill-down records for reporting filters
+      parameters:
+        - name: entity
+          in: path
+          required: true
+          schema: { type: string, enum: [calls, leads, tasks, dispositions] }
+      responses:
+        '200': { description: Paginated drill-down records }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/reports/snapshots:
+    get:
+      operationId: listReportSnapshots
+      summary: List immutable reporting snapshots and rollup runs
+      responses:
+        '200': { description: Snapshots and runs }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createReportSnapshot
+      summary: Create an immutable reporting snapshot
+      responses:
+        '201': { description: Snapshot created }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/reports/rollups/rebuild:
+    post:
+      operationId: rebuildReportRollups
+      summary: Idempotently rebuild daily and hourly reporting rollups
+      responses:
+        '200': { description: Rollup rebuild completed }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/reports/reconciliation/usage:
+    get:
+      operationId: listUsageReconciliations
+      summary: List call usage reconciliation discrepancies
+      responses:
+        '200': { description: Usage reconciliation rows }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/reports/reconciliation/usage/ingest:
+    post:
+      operationId: ingestProviderUsage
+      summary: Ingest provider usage records for reconciliation
+      responses:
+        '201': { description: Usage records ingested }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/reports/reconciliation/usage/run:
+    post:
+      operationId: runUsageReconciliation
+      summary: Run internal vs provider usage reconciliation
+      responses:
+        '200': { description: Usage reconciliation summary }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/reports/reconciliation/billing:
+    get:
+      operationId: listBillingReconciliations
+      summary: List rate cards and billing reconciliations
+      responses:
+        '200': { description: Billing reconciliations }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/reports/reconciliation/billing/rate-cards:
+    post:
+      operationId: saveRateCard
+      summary: Save an organization provider rate card
+      responses:
+        '201': { description: Rate card saved }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/reports/reconciliation/billing/run:
+    post:
+      operationId: runBillingReconciliation
+      summary: Compute billing reconciliation for a period
+      responses:
+        '201': { description: Billing reconciliation created }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/reports/reconciliation/billing/{id}:
+    patch:
+      operationId: reviewBillingReconciliation
+      summary: Record review status and notes on a billing reconciliation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Billing reconciliation updated }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/reports/exports:
+    get:
+      operationId: listReportExports
+      summary: List authorized report export requests
+      responses:
+        '200': { description: Export requests }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: requestReportExport
+      summary: Queue a scoped CSV or XLSX report export
+      responses:
+        '202': { description: Export queued }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/reports/exports/{id}:
+    get:
+      operationId: getReportExportStatus
+      summary: Get report export status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Export status }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/reports/exports/{id}/download:
+    get:
+      operationId: downloadReportExport
+      summary: Download a completed non-expired scoped report export
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Export file stream }
+        '403': { $ref: '#/components/responses/Error' }
+        '410': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     sessionCookie:
@@ -1969,7 +2046,7 @@ components:
                 type: object
                 required: [state]
                 properties:
-                  state: { type: string, enum: [authenticated, onboarding, firebase_mfa_enrollment, firebase_mfa_required, invitation_required, existing_account] }
+                  state: { type: string, enum: [authenticated, onboarding, invitation_required, existing_account] }
     IdentityState:
       description: Next step in the current browser session
       content:
@@ -1982,7 +2059,7 @@ components:
                 type: object
                 required: [state]
                 properties:
-                  state: { type: string, enum: [authenticated, mfa_challenge, mfa_enrollment] }
+                  state: { type: string, enum: [authenticated] }
     Error:
       description: Stable API error
       content:
@@ -2520,7 +2597,7 @@ components:
         name: { type: string }
         email: { type: string, format: email }
         revision: { type: integer }
-        status: { type: string, enum: [invited, mfa_pending, ready, deactivated] }
+        status: { type: string, enum: [invited, ready, deactivated] }
     PrivilegedAuditEntry:
       type: object
       required: [id, actor_employee_id, actor_role, action, target_employee_id, target_type, target_id, reason, occurred_at, scope]
@@ -2615,12 +2692,11 @@ components:
       enum: [super_admin, branch_admin, team_leader, employee]
     EmployeeSession:
       type: object
-      required: [employee_id, name, role, scope, permissions, mfa_enrollment_required]
+      required: [employee_id, name, role, scope, permissions]
       properties:
         employee_id: { type: string }
         firebase_uid: { type: [string, 'null'] }
         firebase_session_expires_at: { type: [integer, 'null'] }
-        mfa_enrollment_required: { type: boolean }
         name: { type: string }
         role: { $ref: '#/components/schemas/Role' }
         scope:

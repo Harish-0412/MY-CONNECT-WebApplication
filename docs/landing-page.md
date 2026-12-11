@@ -1,6 +1,6 @@
 # MY CONNECT landing page
 
-Open `/welcome` on the MY CONNECT web origin. The product wordmark on the account screens links to this public introduction. The main action opens the existing workspace at `/`, where the current session determines whether to show sign-in, MFA, or the directory.
+Open `/welcome` on the MY CONNECT web origin. The product wordmark on the account screens links to this public introduction. The main action opens the existing workspace at `/`, where the current session determines whether to show sign-in or the directory.
 
 ## Reference study
 

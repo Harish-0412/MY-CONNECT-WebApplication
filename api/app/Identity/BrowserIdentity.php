@@ -9,19 +9,18 @@ use Illuminate\Support\Facades\Cache;
 
 final class BrowserIdentity
 {
-    public function signIn(Request $request, User $user, bool $mfa = false): void
+    public function signIn(Request $request, User $user): void
     {
         Auth::guard('web')->login($user);
-        $request->session()->forget(['identity.challenge', 'identity.demo', 'identity.enrollment_until', 'identity.firebase_expires_at']);
+        $request->session()->forget(['identity.demo', 'identity.firebase_expires_at']);
         $request->session()->regenerate();
-        $this->recordProof($request, $user, $mfa);
+        $this->recordProof($request, $user);
     }
 
-    public function recordProof(Request $request, User $user, bool $mfa): void
+    public function recordProof(Request $request, User $user): void
     {
         $request->session()->put([
             'identity.version' => $user->session_version,
-            'identity.mfa' => $mfa,
         ]);
     }
 

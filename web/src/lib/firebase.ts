@@ -94,7 +94,7 @@ export function firebaseMessage(cause: unknown) {
     case "auth/email-already-in-use":
       return "This email already has an account. Sign in to continue.";
     case "auth/invalid-verification-code":
-      return "That code is incorrect or expired. Try the current code from your authenticator.";
+      return "The sign-in information is incorrect or expired. Try again.";
     case "auth/too-many-requests":
       return "There have been too many attempts. Wait a moment and try again.";
     case "auth/network-request-failed":
@@ -106,7 +106,7 @@ export function firebaseMessage(cause: unknown) {
     case "auth/unauthorized-domain":
       return "This workspace address needs to be authorized for Firebase email links.";
     case "auth/requires-recent-login":
-      return "Sign in again to set up your authenticator.";
+      return "Sign in again to continue.";
     case "auth/weak-password":
     case "auth/password-does-not-meet-requirements":
       return "Choose a stronger password that meets the project's password policy.";

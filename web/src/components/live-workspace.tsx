@@ -4,7 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { api, ApiError, pagesPreview, type DirectoryPage, type EmployeeSession, type LoginState } from "../lib/api";
 import { signOut as signOutFirebase } from "firebase/auth";
 import { firebaseAuth, listenForegroundFcm, requestFcmToken } from "../lib/firebase";
-import { Enrollment, IdentityPanel, message, SignIn } from "./identity-forms";
+import { IdentityPanel, message, SignIn } from "./identity-forms";
 import LoginPreloader from "./login-preloader";
 import Workforce, { type WorkforceHandle } from "./workforce";
 import Organization, { MemberDirectory } from "./organization";
@@ -16,6 +16,7 @@ import Privacy from "./privacy";
 import Readiness from "./readiness";
 import Communications from "./communications";
 import CatalogSettings from "./catalog-settings";
+import ReportsWorkspace from "./reports";
 import TelephonyWorkspace from "./telephony";
 import WorkspaceDashboard, { isCallingSection, workspaceSection } from "./ui/workspace-dashboard";
 import dashboardStyles from "./ui/workspace-dashboard.module.css";
@@ -99,7 +100,7 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
     setError("");
     try {
       const user = await api.me();
-      if (signInPage && !pagesPreview && !user.mfa_enrollment_required) {
+      if (signInPage && !pagesPreview) {
         window.location.replace("/");
         return;
       }
@@ -108,7 +109,7 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
         firebaseUser.current = user.firebase_uid ?? null;
         setSession(user);
         setDirectory(people);
-        setMode(user.mfa_enrollment_required ? "mfa_enrollment" : "authenticated");
+        setMode("authenticated");
       }
     } catch (cause) {
       if (!isCurrent() || version !== sessionVersion.current) return;
@@ -304,17 +305,15 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
   if (mode === "signin" && !pagesPreview && !legacy && !signInPage && !organizationPage) return null;
   if (mode === "signin" && !legacy) return <FirebaseAccess mode="signin" resumeExisting={resumeFirebase}
     serviceError={error} onRetry={() => void restore()} />;
-  if (mode === "signin" || mode === "mfa_challenge") return (
+  if (mode === "signin") return (
     <>
       {error && <p role="alert" className="form-feedback error">{error}</p>}
-      <SignIn onStatus={onStatus} key={mode} challenge={mode === "mfa_challenge"} onState={async (state) => {
+      <SignIn onStatus={onStatus} key={mode} onState={async (state) => {
         setError("");
-        if (state === "mfa_challenge") setMode(state);
-        else await restore();
+        await restore();
       }} />
     </>
   );
-  if (mode === "mfa_enrollment") return <Enrollment onComplete={restore} onSignOut={signOut} />;
   if (!session) return null;
   const active = organizationPage ? "organization" : workspaceSection(section, session.permissions);
   const callingActive = isCallingSection(active);
@@ -387,6 +386,9 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
       {active === "communications" && (
         <Communications section={section} session={session} inboxSignal={inboxSignal}
           onUnreadChanged={refreshUnread} onSessionExpired={signedOut} />
+      )}
+      {active === "reports" && session.permissions.includes("crm.read") && (
+        <ReportsWorkspace session={session} onSessionExpired={signedOut} />
       )}
       {liveToast && (
         <aside className={dashboardStyles.liveToast} role="status" aria-live="polite">

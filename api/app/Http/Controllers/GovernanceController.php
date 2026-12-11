@@ -28,7 +28,7 @@ final class GovernanceController
             ->where('employees.role', 'super_admin')
             ->orderBy('users.name')->orderBy('employees.id')->paginate(25, [
                 'employees.id', 'employees.active', 'employees.revision', 'users.name', 'users.email',
-                'users.email_verified_at', 'users.mfa_confirmed_at',
+                'users.email_verified_at',
             ], page: $page);
 
         return $this->paginated($result, fn (stdClass $entry): array => [
@@ -37,8 +37,6 @@ final class GovernanceController
             'status' => match (true) {
                 ! (bool) $entry->active => 'deactivated',
                 $entry->email_verified_at === null => 'invited',
-                ! config('identity.require_mfa') => 'ready',
-                $entry->mfa_confirmed_at === null => 'mfa_pending',
                 default => 'ready',
             },
         ]);

@@ -21,9 +21,8 @@ final class TelephonyCoreTest extends TestCase
     {
         parent::setUp();
         $this->seed();
-        DB::table('users')->update(['email_verified_at' => now(), 'mfa_confirmed_at' => now()]);
+        DB::table('users')->update(['email_verified_at' => now()]);
         config([
-            'identity.require_mfa' => false,
             'crm.index_key' => base64_encode(random_bytes(32)),
             'telephony.provider' => 'fake',
             'telephony.webhook_secret' => 'test-webhook-secret',
@@ -40,7 +39,7 @@ final class TelephonyCoreTest extends TestCase
     {
         $user = User::where('email', $employee.'@example.test')->firstOrFail();
         $this->actingAs($user)->withHeader('Origin', 'http://localhost')
-            ->withSession(['identity.version' => $user->session_version, 'identity.mfa' => true]);
+            ->withSession(['identity.version' => $user->session_version]);
     }
 
     private function createLead(string $employee = 'neha', string $phone = '+91 98765 43210'): string
@@ -297,12 +296,12 @@ final class TelephonyCoreTest extends TestCase
         $this->getJson('/api/v1/telephony/inbox')->assertForbidden();
         $this->postJson('/api/v1/telephony/reconcile')->assertForbidden();
 
-        // Super admin can inspect inbox.
+        // An unmapped webhook remains internal operational evidence; tenant
+        // administrators cannot use the inbox to inspect another tenant's data.
         $this->signIn('anika');
         $this->getJson('/api/v1/telephony/inbox')
             ->assertOk()
-            ->assertJsonPath('data.0.event_key', 'evt-orphan')
-            ->assertJsonPath('data.0.processing_status', 'quarantined');
+            ->assertJsonPath('meta.total', 0);
 
         // Reconcile marks missing provider details as uncertain after max attempts.
         config(['telephony.max_reconcile_attempts' => 1, 'telephony.stale_minutes' => 1]);

@@ -34,9 +34,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('identity', function (Request $request): array {
             $attempts = max(1, config('identity.attempts_per_minute'));
             $email = $request->input('email');
-            $subject = is_string($email) ? strtolower($email) : ($request->hasSession()
-                ? ($request->session()->get('identity.challenge.user') ?? $request->user()?->id)
-                : null);
+            $subject = is_string($email) ? strtolower($email) : ($request->hasSession() ? $request->user()?->id : null);
             $limits = [Limit::perMinute($attempts * 5)->by('identity-ip:'.$request->ip())];
             if ($subject !== null) {
                 $limits[] = Limit::perMinute($attempts)->by('identity-subject:'.hash('sha256', (string) $subject));

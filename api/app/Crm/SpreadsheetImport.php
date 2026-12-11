@@ -232,7 +232,7 @@ final class SpreadsheetImport
             }
         }
         foreach ($values as $value) {
-            if ($value !== '' && preg_match('/^[=@]/', $value)) {
+            if ($value !== '' && preg_match('/^[=@+\-]/', $value)) {
                 $errors[] = 'A cell starts with a formula character. Replace it with a value.';
 
                 break;

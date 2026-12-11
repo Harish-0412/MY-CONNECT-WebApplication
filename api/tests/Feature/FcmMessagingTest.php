@@ -16,15 +16,14 @@ final class FcmMessagingTest extends TestCase
     {
         parent::setUp();
         $this->seed();
-        DB::table('users')->update(['email_verified_at' => now(), 'mfa_confirmed_at' => now()]);
-        config(['identity.require_mfa' => false]);
+        DB::table('users')->update(['email_verified_at' => now()]);
     }
 
     private function signIn(string $employee): void
     {
         $user = User::where('email', $employee.'@example.test')->firstOrFail();
         $this->actingAs($user)->withHeader('Origin', 'http://localhost')
-            ->withSession(['identity.version' => $user->session_version, 'identity.mfa' => true]);
+            ->withSession(['identity.version' => $user->session_version]);
     }
 
     private function generateTestPrivateKey(): string

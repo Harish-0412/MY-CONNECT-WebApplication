@@ -18,7 +18,7 @@ class OrganizationWorkspaceTest extends TestCase
     {
         parent::setUp();
         $this->seed();
-        DB::table('users')->update(['email_verified_at' => now(), 'mfa_confirmed_at' => now()]);
+        DB::table('users')->update(['email_verified_at' => now()]);
         DB::table('organizations')->insert(['id' => 'elsewhere', 'name' => 'Other tenant', 'timezone' => 'UTC']);
         DB::table('branches')->insert(['id' => 'foreign-branch', 'organization_id' => 'elsewhere', 'name' => 'Remote']);
         DB::table('teams')->insert(['id' => 'foreign-team', 'branch_id' => 'foreign-branch', 'name' => 'Remote']);
@@ -31,14 +31,12 @@ class OrganizationWorkspaceTest extends TestCase
     {
         $user = User::where('email', $employee.'@example.test')->firstOrFail();
         $this->actingAs($user)->withHeader('Origin', 'http://localhost')
-            ->withSession(['identity.version' => $user->session_version, 'identity.mfa' => true]);
+            ->withSession(['identity.version' => $user->session_version]);
     }
 
     // Each entry gives the Super Admin, Branch Admin, Team Leader and Employee response.
     // Mutation probes use missing targets or empty inputs so an authorized route reaches resource lookup or validation.
     private const ROUTES = [
-        'POST identity/mfa/enrollment' => [403, 403, 403, 403],
-        'POST identity/mfa/confirmation' => [403, 403, 403, 403],
         'GET me' => [200, 200, 200, 200],
         'GET dashboard' => [200, 200, 200, 200],
         'GET workspace' => [200, 200, 200, 200],
@@ -139,11 +137,28 @@ class OrganizationWorkspaceTest extends TestCase
         'GET workflow/policies' => [200, 200, 403, 403],
         'PUT workflow/policies' => [422, 422, 403, 403],
         'GET workflow/tasks' => [200, 200, 200, 200],
+        'GET reports/options' => [200, 200, 200, 200],
+        'GET reports/dashboards/{type}' => [200, 200, 200, 403],
+        'GET reports/drill-down/{entity}' => [200, 200, 200, 200],
+        'GET reports/snapshots' => [200, 403, 403, 403],
+        'POST reports/snapshots' => [422, 403, 403, 403],
+        'POST reports/rollups/rebuild' => [422, 403, 403, 403],
+        'GET reports/reconciliation/usage' => [200, 403, 403, 403],
+        'POST reports/reconciliation/usage/ingest' => [422, 403, 403, 403],
+        'POST reports/reconciliation/usage/run' => [422, 403, 403, 403],
+        'GET reports/reconciliation/billing' => [200, 403, 403, 403],
+        'POST reports/reconciliation/billing/rate-cards' => [422, 403, 403, 403],
+        'POST reports/reconciliation/billing/run' => [422, 403, 403, 403],
+        'PATCH reports/reconciliation/billing/{id}' => [422, 403, 403, 403],
+        'GET reports/exports' => [200, 200, 200, 200],
+        'POST reports/exports' => [422, 422, 422, 422],
+        'GET reports/exports/{id}' => [404, 404, 404, 404],
+        'GET reports/exports/{id}/download' => [404, 404, 404, 404],
     ];
 
     private const SESSION_ENTRY_POINTS = [
         'GET capabilities', 'POST demo/session', 'DELETE session', 'POST identity/login',
-        'POST identity/register', 'POST identity/mfa/challenge', 'POST identity/accept-invitation',
+        'POST identity/register', 'POST identity/accept-invitation',
         'POST identity/firebase/session', 'POST identity/firebase/accept-invitation',
         'POST identity/forgot-password', 'POST identity/reset-password',
         'GET telephony/webhooks/{provider}', 'POST telephony/webhooks/{provider}',
@@ -178,7 +193,7 @@ class OrganizationWorkspaceTest extends TestCase
         }
         foreach (self::ROUTES as $route => $statuses) {
             [$method, $path] = explode(' ', $route, 2);
-            $path = strtr($path, ['{employee}' => 'missing', '{kind}' => 'teams', '{id}' => 'missing', '{contact}' => 'missing', '{threadKey}' => 'missing']);
+            $path = strtr($path, ['{employee}' => 'missing', '{kind}' => 'teams', '{id}' => 'missing', '{contact}' => 'missing', '{threadKey}' => 'missing', '{type}' => 'branch', '{entity}' => 'calls']);
             $response = $this->json($method, '/api/v1/'.$path);
             $this->assertSame($statuses[$column] ?? ($actor === null ? 401 : 403), $response->getStatusCode(), $route);
         }

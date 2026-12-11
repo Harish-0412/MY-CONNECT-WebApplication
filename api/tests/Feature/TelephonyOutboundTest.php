@@ -18,9 +18,8 @@ final class TelephonyOutboundTest extends TestCase
     {
         parent::setUp();
         $this->seed();
-        DB::table('users')->update(['email_verified_at' => now(), 'mfa_confirmed_at' => now()]);
+        DB::table('users')->update(['email_verified_at' => now()]);
         config([
-            'identity.require_mfa' => false,
             'crm.index_key' => base64_encode(random_bytes(32)),
             'telephony.provider' => 'fake',
             'telephony.webhook_secret' => 'test-webhook-secret',
@@ -36,7 +35,7 @@ final class TelephonyOutboundTest extends TestCase
     {
         $user = User::where('email', $employee.'@example.test')->firstOrFail();
         $this->actingAs($user)->withHeader('Origin', 'http://localhost')
-            ->withSession(['identity.version' => $user->session_version, 'identity.mfa' => true]);
+            ->withSession(['identity.version' => $user->session_version]);
     }
 
     private function createLead(string $actor = 'mira', string $branch = 'bengaluru', string $owner = 'neha', string $phone = '+91 98765 11111'): array

@@ -79,7 +79,7 @@ Routes are examples. Use the same page components where roles share a workflow a
 
 | Screen | Example route | What to ship |
 | --- | --- | --- |
-| Sign-in, invitation, and account recovery | `/sign-in`, `/activate`, `/reset-password` | Login, invitation acceptance, recovery, administrator MFA, session handling, and role-aware redirect. |
+| Sign-in, invitation, and account recovery | `/sign-in`, `/activate`, `/reset-password` | Login, invitation acceptance, recovery, administrator management, session handling, and role-aware redirect. |
 | Dashboard | `/dashboard` | Organization and branch KPIs, team activity and escalations, or the employee's work queue. Link each count to the matching filtered list. |
 | Organization, branches, departments, and teams | `/organization`, `/branches`, `/teams` | Create and manage the organizational hierarchy, assign managers, and view membership. |
 | Employees and extensions | `/employees`, `/employees/{id}` | Invite, edit roles and membership, assign extensions, configure endpoints, view availability, and deactivate employee accounts. |
@@ -196,7 +196,7 @@ flowchart LR
 
 | Service | Responsibilities and output |
 | --- | --- |
-| Identity and access | Invitations, activation, login, recovery, MFA, sessions, scope checks, and revocation. |
+| Identity and access | Invitations, activation, login, recovery, sessions, scope checks, and revocation. |
 | Organization and workforce | Branches, departments, teams, employee lifecycle, extension allocation, endpoint mapping, and availability. |
 | Customer and lead management | Customer search, branch relationships, lead status and ownership, interaction history, and communication preferences. |
 | Imports and distribution | Upload validation, phone normalization, duplicate checks, resumable jobs, row errors, manual assignments, and automated assignment. |
@@ -244,7 +244,7 @@ Use foreign keys and ownership constraints. Put unique constraints on extensions
 
 | Area | Example API contract |
 | --- | --- |
-| Identity | Session creation and revocation, current user with permissions and scope, activation, recovery, MFA |
+| Identity | Session creation and revocation, current user with permissions and scope, activation, recovery |
 | Organization | Branch, department, team, employee, membership, and extension management |
 | CRM | Scoped customer search and timeline, lead creation, transitions, assignments, and reassignment history |
 | Imports | Upload batch, review validation, commit import, check status, and retrieve row errors |
@@ -272,7 +272,7 @@ Support date, branch, department, team, employee, call direction, technical stat
 
 ## 9. Security and operational readiness
 
-- **Authorization.** Generate role and target-scope tests from the protected route inventory. Include manual dialling, real-time channels, exports, and recording links. Require MFA for privileged accounts, maintain two separate Super Admins before pilot, and revoke session and real-time access when permissions are removed.
+- **Authorization.** Generate role and target-scope tests from the protected route inventory. Include manual dialling, real-time channels, exports, and recording links. Require strong passwords for privileged accounts, maintain two separate Super Admins before pilot, and revoke session and real-time access when permissions are removed.
 - **Data protection.** Use HTTPS and encryption for stored data and recordings. Restrict object storage and credentials, keep private files out of logs, and expire access links. Record actor, scope, action, target, and time in sensitive audit trails.
 - **Recording and contact policy.** Validate eligible traffic, consent and DND checks, caller identity, and announcement policy before enabling live traffic. Define retention, legal holds, erasure across storage and provider copies, and backup expiry. See [India compliance and data lifecycle](MY-CONNECT-IMPLEMENTATION-PLAN.md#india-compliance-and-data-lifecycle) for sources and implementation requirements.
 - **File safety.** Validate upload format, size, structure, and data. Treat spreadsheet cells as data. Use text-encoded export values and verify that formula-like CSV values remain inert in supported spreadsheet applications.
@@ -287,7 +287,7 @@ Use parallel feature ownership and a shared API contract. **Developer A** leads 
 | Milestone | Developer A | Developer B | Shared exit condition |
 | --- | --- | --- | --- |
 | 0. Contracts and telephony proof | Start the web shell and two-branch test harness. | Start Laravel infrastructure, staging, CI, and the provider proof. | Agree on scope and API shapes. Record provider results and remaining dependencies. |
-| 1. Identity and workforce | Build workspaces, access scope, organization and team management, and workforce screens. | Implement login, MFA, invitations, session/channel revocation, extensions, and lifecycle APIs. | An employee can activate an account and automated scope tests cover both branches. |
+| 1. Identity and workforce | Build workspaces, access scope, organization and team management, and workforce screens. | Implement login, invitations, session/channel revocation, extensions, and lifecycle APIs. | An employee can activate an account and automated scope tests cover both branches. |
 | 2. CRM and allocation | Build scoped customer and lead workflows, configuration, import review, and consent and privacy screens. | Implement private identity matching, spreadsheet processing, assignment, conflict handling, and history. | A mixed-quality import and assignment demo passes cross-branch privacy and concurrency checks. |
 | 3. Real calls, outcomes, and recordings | Build inbound routing, operator call screens, missed-call SLA queue, and dispositions. | Build outbound limits, provider request and event handling, recordings, and reconciliation. | Verify real calls, outbound-number callbacks, provider fallback, required dispositions, callback tasks, and administrator playback. |
 | 4. Expanded workflow automation | Expand work queues, supervisor escalations, and notifications. | Implement reminder schedules, escalations, and delivery monitoring. | Due, overdue, and escalated work remains consistent across retries. |

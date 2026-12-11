@@ -63,15 +63,15 @@ class RevocationGovernanceTest extends TestCase
         $this->assertDatabaseMissing('privileged_audit', ['target_employee_id' => $other, 'action' => 'employee.deactivated']);
     }
 
-    public function test_an_unenrolled_admin_cannot_satisfy_last_admin_protection_and_audit_is_tenant_scoped(): void
+    public function test_a_pending_admin_cannot_satisfy_last_admin_protection_and_audit_is_tenant_scoped(): void
     {
         config(['queue.default' => 'database']);
         [$actor, $admin] = $this->administrator();
         [$elsewhere, $otherAdmin] = $this->administrator();
-        app(PrivilegedAudit::class)->record($otherAdmin, $otherAdmin, 'administrator.mfa_enrolled', 'Other organization');
+        app(PrivilegedAudit::class)->record($otherAdmin, $otherAdmin, 'administrator.invited', 'Other organization');
 
         $this->signIn($actor)->postJson('/api/v1/governance/administrators', [
-            'name' => 'Unenrolled administrator', 'email' => $this->email(), 'reason' => 'Add a second operator',
+            'name' => 'Pending administrator', 'email' => $this->email(), 'reason' => 'Add a second operator',
         ])->assertCreated();
         $this->postJson("/api/v1/governance/administrators/{$admin->id}/deactivate", [
             'revision' => 1, 'reason' => 'Retirement request',
@@ -91,7 +91,7 @@ class RevocationGovernanceTest extends TestCase
         $organization = (string) Str::ulid();
         DB::table('organizations')->insert(['id' => $organization, 'name' => 'Organization', 'timezone' => 'UTC']);
         $user = User::create(['name' => 'Administrator', 'email' => $this->email(), 'password' => Str::random(32)]);
-        $user->forceFill(['email_verified_at' => now('UTC'), 'mfa_confirmed_at' => now('UTC')])->save();
+        $user->forceFill(['email_verified_at' => now('UTC')])->save();
         $employee = (object) [
             'id' => (string) Str::ulid(), 'user_id' => $user->id, 'organization_id' => $organization,
             'role' => 'super_admin', 'active' => true, 'branch_id' => null, 'team_id' => null,
@@ -104,7 +104,7 @@ class RevocationGovernanceTest extends TestCase
     private function signIn(User $user): self
     {
         return $this->actingAs($user)->withHeader('Origin', 'http://localhost')
-            ->withSession(['identity.version' => $user->session_version, 'identity.mfa' => true]);
+            ->withSession(['identity.version' => $user->session_version]);
     }
 
     private function email(): string

@@ -96,12 +96,12 @@ final class EmployeeLifecycle
     {
         $this->checkRevision($employee, $revision);
         $user = User::whereKey($employee->user_id)->lockForUpdate()->firstOrFail();
-        if ($employee->role === 'super_admin' && $user->email_verified_at !== null && $user->mfa_confirmed_at !== null) {
+        if ($employee->role === 'super_admin' && $user->email_verified_at !== null) {
             $remaining = DB::table('employees')->join('users', 'users.id', '=', 'employees.user_id')
                 ->where('employees.organization_id', $employee->organization_id)
                 ->where('employees.role', 'super_admin')->where('employees.active', true)
                 ->where('employees.id', '!=', $employee->id)->whereNotNull('users.email_verified_at')
-                ->whereNotNull('users.mfa_confirmed_at')->lockForUpdate()->first(['employees.id']);
+                ->lockForUpdate()->first(['employees.id']);
             if (! $remaining) {
                 throw new LastActiveSuperAdmin;
             }

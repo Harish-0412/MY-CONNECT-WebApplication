@@ -83,9 +83,6 @@
             <ol style="margin:0 0 24px;padding-left:20px;font-size:14px;line-height:1.7;color:#3b4252;">
               <li>Open the link.</li>
               <li>Set a password with at least {{ $minimumPasswordLength }} characters.</li>
-@if ($requiresMfa)
-              <li>Set up two-step sign-in with your authenticator app.</li>
-@endif
               <li>Sign in to MY CONNECT.</li>
             </ol>
 

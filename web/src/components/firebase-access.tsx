@@ -1,12 +1,10 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { FirebaseError } from "firebase/app";
 import {
-  createUserWithEmailAndPassword, getMultiFactorResolver, multiFactor, sendEmailVerification,
-  sendPasswordResetEmail, signInWithEmailAndPassword, signOut, TotpMultiFactorGenerator, updateProfile,
-  type MultiFactorError, type MultiFactorResolver, type TotpSecret, type User,
+  createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail,
+  signInWithEmailAndPassword, signOut, updateProfile, type User,
 } from "firebase/auth";
 import { getDoc, setDoc } from "firebase/firestore";
 import { api, pagesPreview, type FirebaseIdentityState } from "../lib/api";
@@ -18,8 +16,7 @@ import Link from "./app-link";
 import styles from "./ui/auth-section.module.css";
 
 type Mode = "signin" | "register" | "invite" | "forgot";
-type Stage = "checking" | "credentials" | "verify" | "setup" | "enroll" | "challenge" | "invitation_required" | "existing_account" | "reset_sent";
-type Enrolment = { secret: TotpSecret; qr: string };
+type Stage = "checking" | "credentials" | "verify" | "setup" | "invitation_required" | "existing_account" | "reset_sent";
 
 const browserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
@@ -33,8 +30,6 @@ export default function FirebaseAccess({ mode, resumeExisting = true, serviceErr
   const [inviteSignIn, setInviteSignIn] = useState(false);
   const [inviteToken, setInviteToken] = useState("");
   const [draft, setDraft] = useState<WorkspaceDraft>();
-  const [enrolment, setEnrolment] = useState<Enrolment>();
-  const [resolver, setResolver] = useState<MultiFactorResolver>();
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -46,14 +41,6 @@ export default function FirebaseAccess({ mode, resumeExisting = true, serviceErr
   async function next(state: FirebaseIdentityState, user: User) {
     if (state === "authenticated") {
       window.location.replace("/");
-      return;
-    }
-    if (state === "firebase_mfa_enrollment") {
-      setStage("enroll");
-      return;
-    }
-    if (state === "firebase_mfa_required") {
-      await returnToSignIn("Sign in again and enter your authenticator code to continue.");
       return;
     }
     if (state === "invitation_required" || state === "existing_account") {
@@ -121,14 +108,9 @@ export default function FirebaseAccess({ mode, resumeExisting = true, serviceErr
     try {
       await action();
     } catch (cause) {
-      if (cause instanceof FirebaseError && cause.code === "auth/multi-factor-auth-required") {
-        setResolver(getMultiFactorResolver(firebaseAuth(), cause as MultiFactorError));
-        setStage("challenge");
-      } else {
-        const code = (cause as { code?: unknown } | null)?.code;
-        setErrorCode(typeof code === "string" ? code : "");
-        setError(firebaseMessage(cause));
-      }
+      const code = (cause as { code?: unknown } | null)?.code;
+      setErrorCode(typeof code === "string" ? code : "");
+      setError(firebaseMessage(cause));
     } finally {
       setPending(false);
     }
@@ -155,8 +137,6 @@ export default function FirebaseAccess({ mode, resumeExisting = true, serviceErr
       window.location.replace("/signin");
       return;
     }
-    setEnrolment(undefined);
-    setResolver(undefined);
     setInviteSignIn(true);
     setStage("credentials");
     setNotice(messageNotice);
@@ -231,14 +211,6 @@ export default function FirebaseAccess({ mode, resumeExisting = true, serviceErr
     }), user);
   }
 
-  async function setupAuthenticator() {
-    const user = currentUser();
-    const secret = await TotpMultiFactorGenerator.generateSecret(await multiFactor(user).getSession());
-    const { toDataURL } = await import("qrcode");
-    const qr = await toDataURL(secret.generateQrCodeUrl(user.email ?? "MY CONNECT", "MY CONNECT"), { width: 176, margin: 2 });
-    setEnrolment({ secret, qr });
-  }
-
   function submit(action: (form: FormData) => Promise<void>) {
     return (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
@@ -251,15 +223,13 @@ export default function FirebaseAccess({ mode, resumeExisting = true, serviceErr
     : activeMode === "forgot" ? "Reset your password" : "Sign in";
   if (stage === "setup") title = "Set up your workspace";
   if (stage === "verify") title = "Verify your email";
-  if (stage === "enroll") title = "Set up your authenticator";
-  if (stage === "challenge") title = "Verify your sign-in";
 
   if (pagesPreview) return <AuthSection title={title} description="Account access is available on the connected deployment.">
     <Link href="/welcome">Back to MY CONNECT</Link>
   </AuthSection>;
   const ownerSetup = activeMode === "register" || stage === "setup";
-  const reachedVerification = ["verify", "setup", "enroll", "challenge"].includes(stage);
-  const verified = ["setup", "enroll", "challenge"].includes(stage);
+  const reachedVerification = ["verify", "setup"].includes(stage);
+  const verified = stage === "setup";
 
   return (
     <AuthSection title={title} description={stage === "credentials" && activeMode === "register"
@@ -267,11 +237,10 @@ export default function FirebaseAccess({ mode, resumeExisting = true, serviceErr
       aside={ownerSetup ? <OnboardingTracker steps={[
         { id: "account", title: "Create your account", description: "Add your name, work email, and password.", done: reachedVerification },
         { id: "email", title: "Verify your email", description: "Open the verification link sent to your work email.", done: verified },
-        { id: "security", title: "Secure your account", description: "Protect administrator access with an authenticator app.", done: stage === "setup" },
         { id: "workspace", title: "Create your workspace", description: "Choose its name, first branch, and business time zone.", done: false },
       ]} /> : undefined}>
       {ownerSetup && <p className={styles.mobileProgress}>
-        {stage === "setup" ? 3 : verified ? 2 : reachedVerification ? 1 : 0} of 4 steps completed
+        {stage === "setup" ? 2 : verified ? 1 : 0} of 3 steps completed
       </p>}
       {stage === "credentials" && (mode === "signin" || mode === "register") && (
         <div className={styles.modeSwitch} role="group" aria-label="Authentication mode">
@@ -378,44 +347,6 @@ export default function FirebaseAccess({ mode, resumeExisting = true, serviceErr
         </fieldset>
         <button type="submit" className="primary" disabled={pending}>{pending ? "Saving your workspace…" : "Continue"}</button>
       </form>}
-      {stage === "enroll" && (enrolment ? <form className="identity-form" onSubmit={submit(async (values) => {
-        await multiFactor(currentUser()).enroll(TotpMultiFactorGenerator.assertionForEnrollment(enrolment.secret, String(values.get("code"))), "Authenticator");
-        await returnToSignIn("Authenticator added. Sign in again to verify your code.");
-      })}>
-        <p>Scan this code with your authenticator app, or enter the setup key there.</p>
-        <Image src={enrolment.qr} width={176} height={176} alt="Authenticator setup QR code" className={styles.qr} unoptimized />
-        <details><summary>Use a setup key instead</summary><code className={styles.key}>{enrolment.secret.secretKey}</code></details>
-        <AuthenticatorCode />
-        <button type="submit" className="primary" disabled={pending}>Confirm authenticator</button>
-        <button type="button" disabled={pending} onClick={() => void run(setupAuthenticator)}>Generate a new code</button>
-      </form> : <div className="identity-form">
-        <p>Administrator access requires a six-digit code from an authenticator app.</p>
-        <button type="button" className="primary" disabled={pending} onClick={() => void run(setupAuthenticator)}>Set up authenticator</button>
-        <button type="button" className="text-button" disabled={pending} onClick={() => void run(() => returnToSignIn())}>Back to sign-in</button>
-      </div>)}
-      {stage === "challenge" && resolver && <form className="identity-form" onSubmit={submit(async (values) => {
-        const factor = String(values.get("factor") ?? "");
-        if (!factor) throw new Error("No compatible authenticator is enrolled for this account.");
-        const assertion = TotpMultiFactorGenerator.assertionForSignIn(factor, String(values.get("code")));
-        const { user } = await resolver.resolveSignIn(assertion);
-        setResolver(undefined);
-        try {
-          await continueWith(user, inviteToken);
-        } catch (cause) {
-          setStage("credentials");
-          throw cause;
-        }
-      })}>
-        <FormField id="factor" label="Authenticator">
-          <select id="factor" name="factor" required>
-            {resolver.hints.filter((hint) => hint.factorId === TotpMultiFactorGenerator.FACTOR_ID).map((hint) =>
-              <option key={hint.uid} value={hint.uid}>{hint.displayName ?? "Authenticator"}</option>)}
-          </select>
-        </FormField>
-        <AuthenticatorCode />
-        <button type="submit" className="primary" disabled={pending}>Verify</button>
-        <button type="button" className="text-button" disabled={pending} onClick={() => { setResolver(undefined); setStage("credentials"); setError(""); }}>Back to sign-in</button>
-      </form>}
       {stage === "reset_sent" && <p role="status">If an account exists for that address, Firebase will send a password reset link. <Link href="/signin">Back to sign-in</Link></p>}
       {stage === "invitation_required" && <div className="identity-form">
         <p>Open the original workspace invitation from your email to finish joining.</p>
@@ -432,8 +363,3 @@ function currentUser(): User {
   return user;
 }
 
-function AuthenticatorCode() {
-  return <FormField id="code" label="Authenticator code">
-    <input id="code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required />
-  </FormField>;
-}

@@ -44,8 +44,7 @@ final class WorkspaceRegistration
         $branchId = (string) Str::ulid();
         DB::table('branches')->insert(['id' => $branchId, 'organization_id' => $organizationId, 'name' => $branch, 'revision' => 1]);
         $user = User::create(['name' => $name, 'email' => $identity->email, 'password' => Str::random(48)]);
-        $user->forceFill(['firebase_uid' => $identity->uid, 'email_verified_at' => now('UTC'),
-            'mfa_confirmed_at' => $identity->totpVerified ? now('UTC') : null])->save();
+        $user->forceFill(['firebase_uid' => $identity->uid, 'email_verified_at' => now('UTC')])->save();
         $user->refresh();
         $id = (string) Str::ulid();
         DB::table('employees')->insert([

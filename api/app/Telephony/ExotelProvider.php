@@ -174,7 +174,10 @@ final class ExotelProvider implements TelephonyProvider
             if (! is_string($provided) || ! hash_equals($secret, $provided)) {
                 return false;
             }
-        } elseif (app()->isProduction() && $allowedIps === []) {
+        // Every deployed environment must have an independently verifiable
+        // provider identity. Staging callbacks are internet-reachable too and
+        // must never become an unauthenticated test backdoor.
+        } elseif ($allowedIps === []) {
             return false;
         }
 

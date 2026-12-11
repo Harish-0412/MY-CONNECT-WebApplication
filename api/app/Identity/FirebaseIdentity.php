@@ -12,8 +12,6 @@ final readonly class FirebaseIdentity
         public string $uid,
         public string $email,
         public int $expiresAt,
-        public bool $totpEnrolled,
-        public bool $totpVerified,
     ) {}
 
     public static function fromToken(string $token): self
@@ -54,12 +52,7 @@ final readonly class FirebaseIdentity
         abort_unless(($account['emailVerified'] ?? null) === true && ($claims['email_verified'] ?? null) === true,
             403, 'Verify your email address first.');
 
-        $enrollment = $claims['firebase']['second_factor_identifier'] ?? null;
-        $totp = array_column(array_filter($account['mfaInfo'] ?? [], fn ($factor) => isset($factor['totpInfo'])), 'mfaEnrollmentId');
-
-        return new self($uid, strtolower($email), $expires, $totp !== [],
-            ($claims['firebase']['sign_in_second_factor'] ?? null) === 'totp'
-            && is_string($enrollment) && in_array($enrollment, $totp, true));
+        return new self($uid, strtolower($email), $expires);
     }
 
     private static function claims(string $payload): array

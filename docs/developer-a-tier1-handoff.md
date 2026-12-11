@@ -6,7 +6,7 @@ Developer A’s workspace integrates Developer B’s identity, employee lifecycl
 
 | Role | Directory | Organization structure | Workforce and governance |
 | --- | --- | --- | --- |
-| Super Admin | Everyone in the organization | Edit the organization name and IANA time zone. Create, edit and remove branches, departments and teams. | Appoint Branch Admins, manage staff, invite a second Super Admin, review MFA readiness and inspect the audit trail. |
+| Super Admin | Everyone in the organization | Edit the organization name and IANA time zone. Create, edit and remove branches, departments and teams. | Appoint Branch Admins, manage staff, invite a second Super Admin, review administrator status and inspect the audit trail. |
 | Branch Admin | Own branch | View the branch and manage its departments and teams. | Invite, move and offboard Team Leaders and Employees within the branch. Read authorized membership history. |
 | Team Leader | Own team | View the assigned team, its branch and its department if assigned. | View the team directory. |
 | Employee | Own record | See the branch and team on the employee’s workspace. | View the personal directory entry. |

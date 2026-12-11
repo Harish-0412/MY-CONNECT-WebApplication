@@ -11,10 +11,6 @@ return new class extends Migration
     {
         Schema::table('users', function (Blueprint $table): void {
             $table->unsignedBigInteger('session_version')->default(1);
-            $table->text('mfa_secret')->nullable();
-            $table->timestamp('mfa_confirmed_at')->nullable();
-            $table->unsignedBigInteger('mfa_last_step')->nullable();
-            $table->text('mfa_recovery_codes')->nullable();
         });
         Schema::table('employees', function (Blueprint $table): void {
             $table->text('endpoint')->nullable();
@@ -82,8 +78,6 @@ return new class extends Migration
         Schema::dropIfExists('employee_memberships');
         Schema::dropIfExists('employee_invitations');
         Schema::table('employees', fn (Blueprint $table) => $table->dropColumn(['endpoint', 'revision']));
-        Schema::table('users', fn (Blueprint $table) => $table->dropColumn([
-            'session_version', 'mfa_secret', 'mfa_confirmed_at', 'mfa_last_step', 'mfa_recovery_codes',
-        ]));
+        Schema::table('users', fn (Blueprint $table) => $table->dropColumn(['session_version']));
     }
 };

@@ -27,6 +27,7 @@ final class TelephonyManager
 
     public function simulationAllowed(): bool
     {
-        return $this->active()->providerKey() === 'fake' || app()->environment(['local', 'testing']);
+        return $this->active()->providerKey() === 'fake'
+            && app()->environment(['local', 'testing']);
     }
 }

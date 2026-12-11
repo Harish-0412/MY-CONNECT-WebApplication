@@ -319,7 +319,7 @@ export function previewResponse(path: string, options: RequestInit) {
   const actor = person(selected ?? "");
   if (!actor) return error(401, "Choose a sample role to continue.");
   if (area === "me") {
-    const session: EmployeeSession = { employee_id: actor.id, name: actor.name, role: actor.role, mfa_enrollment_required: false,
+    const session: EmployeeSession = { employee_id: actor.id, name: actor.name, role: actor.role,
       scope: { organization_id: structure.organization.id, organization_name: structure.organization.name, branch_id: actor.branch_id,
         branch_name: branchName(actor.branch_id), team_id: actor.team_id, team_name: teamName(actor.team_id) },
       permissions: ["workspace.read", "directory.read", "crm.read", ...permissions[actor.role]],

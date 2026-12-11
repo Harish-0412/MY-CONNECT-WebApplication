@@ -1,6 +1,7 @@
 <?php
 
 use App\Crm\ContactPhones;
+use App\Jobs\BuildReportRollups;
 use App\Jobs\DeliverDueSchedules;
 use App\Jobs\DeliverTaskReminders;
 use App\Jobs\InfrastructureProbe;
@@ -39,6 +40,22 @@ Schedule::job(new ProcessNotificationRetries)->name('notifications-retry')->ever
 Schedule::job(new DeliverDueSchedules)->name('schedules-deliver')->everyMinute()->withoutOverlapping();
 Schedule::job(new DeliverTaskReminders)->name('tasks-remind')->everyMinute()->withoutOverlapping();
 Schedule::job(new ProcessEscalations)->name('notifications-escalate')->everyFiveMinutes();
+Schedule::job(new BuildReportRollups(granularity: 'hourly', reason: 'scheduled_hourly'))->name('reports-rollup-hourly')->hourly()->withoutOverlapping();
+Schedule::job(new BuildReportRollups(granularity: 'daily', reason: 'scheduled_daily'))->name('reports-rollup-daily')->dailyAt('00:15')->withoutOverlapping();
+
+Artisan::command('reports:rollup {organization} {from} {to} {--granularity=both} {--reason=cli}', function (\App\Reporting\RollupService $rollups): int {
+    $result = $rollups->rebuild(
+        (string) $this->argument('organization'),
+        (string) $this->argument('from'),
+        (string) $this->argument('to'),
+        (string) $this->option('granularity'),
+        null,
+        (string) $this->option('reason'),
+    );
+    $this->info("Rollup {$result['run_id']} {$result['status']}: {$result['rows_written']} rows written.");
+
+    return 0;
+})->purpose('Idempotently build or rebuild Tier 5 daily and hourly reporting rollups');
 
 Artisan::command('phase0:check', function (): int {
     DB::select('select 1');

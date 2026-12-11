@@ -52,12 +52,6 @@ final class WorkforceAccess
         };
     }
 
-    public function requiresMfa(stdClass $employee): bool
-    {
-        return config('identity.require_mfa')
-            && in_array($employee->role, ['super_admin', 'branch_admin'], true);
-    }
-
     public function permissions(stdClass $employee, bool $demo = false): array
     {
         $base = ['workspace.read', 'directory.read'];

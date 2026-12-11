@@ -1901,6 +1901,8 @@ export interface components {
             branch_id: string;
             team_id?: string | null;
             endpoint?: string | null;
+            /** @description Explicit permission to dial a number outside an assigned CRM lead */
+            manual_dial_enabled?: boolean;
             /** @description Required when changing access scope or the call endpoint */
             reason?: string;
         };
@@ -1911,6 +1913,7 @@ export interface components {
             branch_id: string;
             team_id: string | null;
             extension: string | null;
+            manual_dial_enabled: boolean;
             revision: number;
             /** @enum {string} */
             status: "invited" | "active" | "offboarded";
@@ -1987,6 +1990,39 @@ export interface components {
                     branch: string;
                     /** Format: date-time */
                     created_at: string;
+                }[];
+            };
+            operations: {
+                leads_in_scope: number;
+                unassigned_leads: number;
+                tasks_due_today: number;
+                overdue_tasks: number;
+                active_calls: number;
+                pending_dispositions: number;
+                leads: {
+                    id: string;
+                    title: string;
+                    owner_name: string | null;
+                    branch: string;
+                    /** Format: date-time */
+                    created_at: string;
+                }[];
+                tasks: {
+                    id: string;
+                    title: string;
+                    kind: string;
+                    /** Format: date-time */
+                    due_at: string;
+                    assigned_employee_id: string | null;
+                    status: string;
+                }[];
+                recent_calls: {
+                    id: string;
+                    destination_masked: string | null;
+                    outcome: string | null;
+                    /** Format: date-time */
+                    ended_at: string;
+                    duration_seconds: number | null;
                 }[];
             };
         };

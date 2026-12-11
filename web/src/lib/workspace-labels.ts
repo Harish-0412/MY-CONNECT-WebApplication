@@ -13,3 +13,10 @@ export const workspaceTitles: Record<Role, string> = {
   team_leader: "Team workspace",
   employee: "My workspace",
 };
+
+export const roleHomeHash: Record<Role, string> = {
+  super_admin: "workspace/super-admin",
+  branch_admin: "workspace/branch-admin",
+  team_leader: "workspace/team-leader",
+  employee: "workspace/my-work",
+};

@@ -18,7 +18,7 @@ const structure: Structure = {
 };
 const people: Employee[] = fixtureEmployees.map((member) => ({
   id: member.id, name: member.name, role: member.role, branch_id: member.branch_id, team_id: member.team_id,
-  extension: member.extension, email: `${member.id}@example.test`, endpoint: null, revision: 1,
+  extension: member.extension, email: `${member.id}@example.test`, endpoint: null, manual_dial_enabled: false, revision: 1,
   status: member.active ? "active" : "offboarded",
   memberships: [{ role: member.role, branch_id: member.branch_id, team_id: member.team_id,
     started_at: ago(60), ended_at: member.active ? null : ago(14) }],
@@ -104,6 +104,15 @@ function dashboard(actor: Employee): WorkspaceDashboard {
         return { date, count: crm.filter((row) => day.format(new Date(row.created_at)) === date).length };
       }),
       recent: crm.slice(0, 6).map((row) => ({ id: row.id, title: row.title, branch: branchName(row.branch_id) ?? "", created_at: row.created_at })),
+    },
+    operations: {
+      leads_in_scope: crm.length,
+      unassigned_leads: actor.role === "employee" ? 0 : crm.filter((lead) => !lead.ownerId).length,
+      tasks_due_today: 0, overdue_tasks: 0, active_calls: 0, pending_dispositions: 0,
+      leads: crm.slice(0, 5).map((lead) => ({ id: lead.id, title: lead.title,
+        owner_name: person(lead.ownerId ?? "")?.name ?? null, branch: branchName(lead.branch_id) ?? "",
+        created_at: lead.created_at })),
+      tasks: [], recent_calls: [],
     },
   };
 }
@@ -224,7 +233,8 @@ function invite(input: Input, role: Role): Employee {
   const branch = text(input, "branch_id") || null;
   const team = text(input, "team_id") || null;
   const member: Employee = { id: id(), name: text(input, "name"), email: text(input, "email"), role, branch_id: branch, team_id: team,
-    endpoint: text(input, "endpoint") || null, extension: String(4300 + people.length), status: "invited", revision: 1,
+    endpoint: text(input, "endpoint") || null, manual_dial_enabled: input.manual_dial_enabled === true,
+    extension: String(4300 + people.length), status: "invited", revision: 1,
     memberships: [{ branch_id: branch, team_id: team, role, started_at: ago(0), ended_at: null }],
   };
   people.push(member);
@@ -263,7 +273,8 @@ function workforceResponse(actor: Employee, method: string, [category, target, a
       if (previous) previous.ended_at = ago(0);
       member.memberships.push({ role, branch_id, team_id, started_at: ago(0), ended_at: null });
     }
-    Object.assign(member, { name: text(input, "name"), role, branch_id, team_id, endpoint: text(input, "endpoint") || null });
+    Object.assign(member, { name: text(input, "name"), role, branch_id, team_id, endpoint: text(input, "endpoint") || null,
+      manual_dial_enabled: input.manual_dial_enabled === true });
   }
   member.revision++;
   recordAudit(actor, action === "deactivate" ? "employee.offboarded" : "employee.updated", "employee", member.id, text(input, "reason"));

@@ -34,6 +34,7 @@ final class TelephonyCoreTest extends TestCase
         DB::table('employees')->where('id', 'rohan')->update([
             'endpoint' => Crypt::encryptString('+919800000002'),
         ]);
+        DB::table('employees')->whereIn('id', ['neha', 'rohan', 'sana'])->update(['manual_dial_enabled' => true]);
     }
 
     private function signIn(string $employee): void
@@ -57,6 +58,46 @@ final class TelephonyCoreTest extends TestCase
         ])->assertCreated()->json('data');
 
         return $lead['id'];
+    }
+
+    public function test_manual_dial_requires_a_recorded_per_person_grant(): void
+    {
+        DB::table('employees')->where('id', 'neha')->update(['manual_dial_enabled' => false]);
+        $this->signIn('anika');
+        $this->assertContains('telephony.call', $this->getJson('/api/v1/me')->assertOk()->json('data.permissions'));
+        $this->assertNotContains('telephony.manual_dial', $this->getJson('/api/v1/me')->assertOk()->json('data.permissions'));
+        $this->signIn('neha');
+        $this->assertNotContains('telephony.manual_dial', $this->getJson('/api/v1/me')->assertOk()->json('data.permissions'));
+        $this->postJson('/api/v1/telephony/calls', [
+            'request_id' => (string) Str::uuid(), 'destination' => '+919876543210', 'country' => 'IN',
+        ])->assertForbidden();
+
+        $this->signIn('mira');
+        $this->patchJson('/api/v1/workforce/employees/neha', [
+            'name' => 'Neha Menon', 'role' => 'employee', 'branch_id' => 'bengaluru', 'team_id' => 'blr-intake',
+            'revision' => 1, 'manual_dial_enabled' => true,
+        ])->assertUnprocessable();
+        $this->patchJson('/api/v1/workforce/employees/neha', [
+            'name' => 'Neha Menon', 'role' => 'employee', 'branch_id' => 'bengaluru', 'team_id' => 'blr-intake',
+            'revision' => 1, 'manual_dial_enabled' => true, 'reason' => 'Approved outbound calling exception',
+        ])->assertNoContent();
+        $this->getJson('/api/v1/workforce/employees/neha')->assertOk()->assertJsonPath('data.manual_dial_enabled', true);
+        $this->patchJson('/api/v1/workforce/employees/neha', [
+            'name' => 'Neha Menon', 'role' => 'employee', 'branch_id' => 'bengaluru', 'team_id' => 'blr-intake',
+            'revision' => 2,
+        ])->assertNoContent();
+        $this->getJson('/api/v1/workforce/employees/neha')->assertOk()->assertJsonPath('data.manual_dial_enabled', true);
+
+        $this->signIn('neha');
+        $this->assertContains('telephony.manual_dial', $this->getJson('/api/v1/me')->assertOk()->json('data.permissions'));
+
+        $this->signIn('mira');
+        $this->patchJson('/api/v1/workforce/employees/neha', [
+            'name' => 'Neha Menon', 'role' => 'employee', 'branch_id' => 'bengaluru', 'team_id' => 'blr-intake',
+            'revision' => 3, 'manual_dial_enabled' => false, 'reason' => 'Exception ended',
+        ])->assertNoContent();
+        $this->signIn('neha');
+        $this->assertNotContains('telephony.manual_dial', $this->getJson('/api/v1/me')->assertOk()->json('data.permissions'));
     }
 
     public function test_outbound_call_idempotency_monotonic_lifecycle_and_disposition_guard(): void

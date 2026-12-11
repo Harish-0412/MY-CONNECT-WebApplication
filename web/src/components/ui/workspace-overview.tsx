@@ -8,6 +8,7 @@ import { api, ApiError, type EmployeeSession, type WorkspaceDashboard } from "..
 import { firebaseAuth, onboardingDocument, priorities, type WorkspacePriority } from "../../lib/firebase";
 import { roleLabels } from "../../lib/workspace-labels";
 import { DashboardLink, easeOut } from "./workspace-dashboard";
+import RoleOperations from "./role-operations";
 import OnboardingTracker from "./onboarding-tracker";
 import Link from "../app-link";
 import styles from "./workspace-dashboard.module.css";
@@ -90,8 +91,17 @@ export default function WorkspaceOverview({ session, revision, onSessionExpired 
     if (session.firebase_uid) window.localStorage.setItem(dismissedKey(session.firebase_uid), "1");
   }
 
+  if (session.role !== "super_admin") {
+    return <div className={styles.overview}>
+      {failed && <div role="alert" className={styles.loadNotice}><p>Dashboard figures are temporarily unavailable.</p><button type="button" onClick={() => { setFailed(false); setAttempt((current) => current + 1); }}>Retry</button></div>}
+      {!data && !failed && <div className={styles.loadNotice} role="status">Loading your workspace…</div>}
+      {data && !failed && <RoleOperations session={session} data={data} />}
+    </div>;
+  }
+
   return (
     <div className={styles.overview}>
+      {data && !failed && <RoleOperations session={session} data={data} />}
       {data?.structure && !failed && !guideClosed && session.role === "super_admin" && session.firebase_uid && <OnboardingTracker
           onClose={closeGuide}
           preferred={priority === "people" ? (hasTeam ? "invite" : "team") : priority === "enquiries" ? "enquiry" : undefined}
@@ -107,7 +117,7 @@ export default function WorkspaceOverview({ session, revision, onSessionExpired 
               description: "Add a contact and record what they want your team to help with.",
               href: hasBranch ? "#customers/new" : "/organization", action: hasBranch ? "New enquiry" : "Create a branch" },
           ]} />}
-      <div className={styles.toolbar}>
+      <div className={styles.toolbar} data-tour="dashboard-toolbar">
         <LayoutGroup id={id}>
           <div className={styles.segmented} role="tablist" aria-label="Dashboard views" onKeyDown={navigateTabs}>
             {views.map(({ id: key, label }) => (
@@ -132,12 +142,12 @@ export default function WorkspaceOverview({ session, revision, onSessionExpired 
         {data && !failed && (
           <motion.div key={view} initial={reduced ? false : "hidden"} animate="shown" variants={{ hidden: {}, shown: { transition: { staggerChildren: reduced ? 0 : 0.045 } } }} className={styles.panels}>
             {view === "summary" && <MetricCards data={data} role={session.role} />}
-            <div className={styles.featureGrid} data-view={view}>
+            <div className={styles.featureGrid} data-view={view} data-tour="dashboard-trends">
               {view !== "enquiries" && <ActiveAccounts people={data.people} />}
               {view !== "people" && <EnquiryChart activity={data.enquiries.activity} />}
               {view === "people" && <RoleMix people={data.people} />}
             </div>
-            {view !== "people" && <div className={styles.detailGrid} data-view={view}>
+            {view !== "people" && <div className={styles.detailGrid} data-view={view} data-tour="dashboard-details">
               <RecentEnquiries enquiries={data.enquiries.recent} timezone={data.timezone} />
               {view === "summary" && <RoleMix people={data.people} />}
             </div>}
@@ -201,7 +211,7 @@ function MetricCards({ data, role }: { data: WorkspaceDashboard; role: EmployeeS
     detail: `${number.format(data.structure.branches)} branches · ${number.format(data.structure.departments)} departments`,
     icon: Layers3, href: "/organization", link: "View structure" });
 
-  return <section aria-label="Key figures" className={styles.metrics}>
+  return <section aria-label="Key figures" className={styles.metrics} data-tour="dashboard-metrics">
     {metrics.map(({ title, value, detail, icon: Icon, href, link }, index) => (
       <motion.article variants={panelMotion} key={title} className={styles.metric} data-tone={index}>
         <div className={styles.metricTop}><h2>{title}</h2><span className={styles.metricIcon}><Icon size={17} aria-hidden="true" /></span></div>

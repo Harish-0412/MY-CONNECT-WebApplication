@@ -5,8 +5,8 @@ import { api, ApiError, type CrmAssignmentOwner, type CrmQueueLead } from "../li
 import { message } from "./identity-forms";
 import { Feedback, PageControls, usePanel } from "./management-panel";
 
-export default function Assignments({ ownBranch, onSessionExpired }: { ownBranch: string | null; onSessionExpired: () => void }) {
-  const options = usePanel(api.workforceOptions, onSessionExpired);
+export default function Assignments({ ownBranch, ownTeam, onSessionExpired }: { ownBranch: string | null; ownTeam: string | null; onSessionExpired: () => void }) {
+  const options = usePanel(useCallback(() => ownTeam ? Promise.resolve(null) : api.workforceOptions(), [ownTeam]), onSessionExpired);
   const [branch, setBranch] = useState(ownBranch ?? "");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Record<string, number>>({});
@@ -17,7 +17,7 @@ export default function Assignments({ ownBranch, onSessionExpired }: { ownBranch
   const scoped = branch || ownBranch || options.data?.branches[0]?.id || "";
   const load = useCallback(() => api.queue(page, scoped), [page, scoped]);
   const queue = usePanel(load, onSessionExpired);
-  const owners = usePanel(useCallback(() => scoped ? api.assignmentOwners(scoped) : Promise.resolve([] as CrmAssignmentOwner[]), [scoped]), onSessionExpired);
+  const owners = usePanel(useCallback(() => scoped ? api.assignmentOwners(scoped, ownTeam ?? "") : Promise.resolve([] as CrmAssignmentOwner[]), [scoped, ownTeam]), onSessionExpired);
   const leads = queue.data?.data ?? [];
   const chosen = Object.keys(selected);
 
@@ -42,12 +42,13 @@ export default function Assignments({ ownBranch, onSessionExpired }: { ownBranch
     setNotice("");
     try {
       if (action === "manual") {
+        if (ownTeam && !employee) { setError("Choose a member of your team."); return; }
         const result = await api.assign({ request_id: crypto.randomUUID(), lead_ids: chosen,
           lead_versions: selected, employee_id: employee || null });
         setNotice("Assigned " + result.assigned + (result.assigned === 1 ? " lead." : " leads."));
       } else {
         const result = await api.assignRoundRobin({ request_id: crypto.randomUUID(), branch_id: scoped,
-          lead_ids: chosen, lead_versions: selected });
+          team_id: ownTeam, lead_ids: chosen, lead_versions: selected });
         setNotice("Distributed " + result.assigned + (result.assigned === 1 ? " lead" : " leads") + (result.distribution?.length
           ? " to " + result.distribution.length + " employees." : "."));
       }
@@ -76,10 +77,10 @@ export default function Assignments({ ownBranch, onSessionExpired }: { ownBranch
       <div className="section-actions">
         <label htmlFor="assignment-owner">Assign to</label>
         <select id="assignment-owner" value={employee} onChange={(event) => setEmployee(event.target.value)}>
-          <option value="">Return to branch queue</option>
+          <option value="">{ownTeam ? "Choose a team member" : "Return to branch queue"}</option>
           {owners.data?.map((owner) => <option key={owner.id} value={owner.id}>{owner.name}</option>)}
         </select>
-        <button className="primary" type="button" disabled={pending || chosen.length === 0} onClick={() => void run("manual")}>Assign selected</button>
+        <button className="primary" type="button" disabled={pending || chosen.length === 0 || (Boolean(ownTeam) && !employee)} onClick={() => void run("manual")}>Assign selected</button>
         <button type="button" disabled={pending || chosen.length === 0} onClick={() => void run("round_robin")}>Round robin</button>
       </div>
       {queue.data && (leads.length ? <table>

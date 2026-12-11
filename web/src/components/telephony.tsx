@@ -44,24 +44,28 @@ const oneTapOutcomes = new Set(["no_answer", "busy", "failed", "cancelled", "mis
 export default function TelephonyWorkspace({
   session,
   initialLeadId = "",
+  initialTaskId = "",
+  initialCallId = "",
   availabilitySignal = 0,
   onAvailabilityUpdated,
   onSessionExpired,
 }: {
   session: EmployeeSession;
   initialLeadId?: string;
+  initialTaskId?: string;
+  initialCallId?: string;
   availabilitySignal?: number;
   onAvailabilityUpdated?: (member: AvailabilityMember) => void;
   onSessionExpired: () => void;
 }) {
   const [page, setPage] = useState(1);
   const [stateFilter, setStateFilter] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialCallId || null);
   const [simulationEnabled, setSimulationEnabled] = useState(false);
   const [providerName, setProviderName] = useState("fake");
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [dispRequestId, setDispRequestId] = useState(() => crypto.randomUUID());
-  const [dialMode, setDialMode] = useState<"lead" | "number">(initialLeadId ? "lead" : "number");
+  const [dialMode, setDialMode] = useState<"lead" | "number">("lead");
   const [leadId, setLeadId] = useState(initialLeadId);
   const [destination, setDestination] = useState("");
   const [country, setCountry] = useState("IN");
@@ -111,6 +115,11 @@ export default function TelephonyWorkspace({
 
   const loadTasks = useCallback(() => api.telephonyTasks(1, taskStatusFilter), [taskStatusFilter]);
   const tasksPanel = usePanel(loadTasks, onSessionExpired);
+
+  useEffect(() => {
+    if (!initialTaskId || !tasksPanel.data) return;
+    document.getElementById(`callback-${initialTaskId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [initialTaskId, tasksPanel.data]);
 
   const loadInbox = useCallback(async () => (isAdmin ? api.telephonyInbox(1) : null), [isAdmin]);
   const inboxPanel = usePanel(loadInbox, onSessionExpired);
@@ -495,16 +504,16 @@ export default function TelephonyWorkspace({
             <div className={styles.panelHeader}>
               <div>
                 <h3 id="start-call-title">Start a call</h3>
-                <p>Enter the friend or customer number you want to reach.</p>
+                <p>Call an assigned lead or follow-up in your scope.</p>
               </div>
               <div className={styles.segmented} role="group" aria-label="Dial target type">
-                <button
+                {session.permissions.includes("telephony.manual_dial") && <button
                   type="button"
                   aria-pressed={dialMode === "number"}
                   onClick={() => setDialMode("number")}
                 >
                   Phone number
-                </button>
+                </button>}
                 <button
                   type="button"
                   aria-pressed={dialMode === "lead"}
@@ -577,7 +586,7 @@ export default function TelephonyWorkspace({
                 <>
                   <div className={styles.fieldRow}>
                     <label className={styles.field}>
-                      <span className={styles.fieldLabel}>Friend or customer phone number</span>
+                        <span className={styles.fieldLabel}>Customer phone number</span>
                       <input
                         className={styles.input}
                         type="tel"
@@ -1013,7 +1022,7 @@ export default function TelephonyWorkspace({
             <tbody>
               {tasksPanel.data?.data.length ? (
                 tasksPanel.data.data.map((task) => (
-                  <tr key={task.id}>
+                  <tr key={task.id} id={`callback-${task.id}`}>
                     <td>{task.title}{task.lead_title ? ` (${task.lead_title})` : ""}</td>
                     <td>{task.kind === "missed_call_callback" ? "Missed callback" : "Follow-up"}</td>
                     <td>{task.assigned_employee_name ?? "Team queue"}</td>

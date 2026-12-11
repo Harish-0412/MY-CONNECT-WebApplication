@@ -30,6 +30,7 @@ final class TelephonySettingsAndAvailabilityTest extends TestCase
         ]);
         DB::table('employees')->where('id', 'neha')->update([
             'endpoint' => Crypt::encryptString('+919800000001'),
+            'manual_dial_enabled' => true,
         ]);
         DB::table('employees')->where('id', 'rohan')->update([
             'endpoint' => Crypt::encryptString('+919800000002'),

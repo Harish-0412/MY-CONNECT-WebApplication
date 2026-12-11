@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -32,6 +33,43 @@ class OrganizationWorkspaceTest extends TestCase
         $user = User::where('email', $employee.'@example.test')->firstOrFail();
         $this->actingAs($user)->withHeader('Origin', 'http://localhost')
             ->withSession(['identity.version' => $user->session_version, 'identity.mfa' => true]);
+    }
+
+    public function test_role_dashboards_count_only_scoped_work_and_calls(): void
+    {
+        $now = now('UTC');
+        foreach ([['neha', 'bengaluru', 'blr-intake'], ['rohan', 'bengaluru', 'blr-follow-up'], ['sana', 'pune', 'pun-intake']] as [$person, $branch, $team]) {
+            DB::table('tasks')->insert([
+                'id' => (string) Str::ulid(), 'organization_id' => 'my-connect', 'branch_id' => $branch,
+                'team_id' => $team, 'assigned_employee_id' => $person, 'kind' => 'follow_up',
+                'title' => 'Call '.$person, 'status' => 'open', 'due_at' => $now->copy()->subHour(),
+                'created_at' => $now, 'updated_at' => $now,
+            ]);
+            DB::table('call_sessions')->insert([
+                'id' => (string) Str::ulid(), 'organization_id' => 'my-connect', 'branch_id' => $branch,
+                'team_id' => $team, 'employee_id' => $person, 'direction' => 'outbound',
+                'purpose' => 'lead_follow_up', 'provider' => 'fake', 'provider_account_key' => 'test',
+                'request_id' => (string) Str::uuid(), 'state' => 'ringing', 'requested_at' => $now,
+                'created_at' => $now, 'updated_at' => $now,
+            ]);
+        }
+        foreach ([['neha', 1, ['neha']], ['arjun', 1, ['neha']], ['mira', 2, ['neha', 'rohan']], ['anika', 3, ['neha', 'rohan', 'sana']]] as [$person, $count, $visible]) {
+            $this->signIn($person);
+            $response = $this->getJson('/api/v1/dashboard')->assertOk()
+                ->assertJsonPath('data.operations.overdue_tasks', $count)
+                ->assertJsonPath('data.operations.active_calls', $count)
+                ->assertJsonCount($count, 'data.operations.tasks');
+            $titles = array_column($response->json('data.operations.tasks'), 'title');
+            $this->assertEqualsCanonicalizing(array_map(fn ($name) => 'Call '.$name, $visible), $titles);
+        }
+        DB::table('employees')->where('id', 'neha')->update([
+            'restrictions' => json_encode(['denied_permissions' => ['telephony.read']]),
+        ]);
+        $this->signIn('neha');
+        $this->getJson('/api/v1/dashboard')->assertOk()
+            ->assertJsonPath('data.operations.overdue_tasks', 0)
+            ->assertJsonPath('data.operations.active_calls', 0)
+            ->assertJsonCount(0, 'data.operations.tasks');
     }
 
     // Each entry gives the Super Admin, Branch Admin, Team Leader and Employee response.

@@ -1,13 +1,15 @@
 "use client";
 
 import "@fontsource-variable/urbanist";
-import { ArrowUpRight, Activity, BookOpen, Building2, Contact, FileUp, LayoutGrid, ListChecks, Lock, LogOut, Bell, Menu, Moon, PhoneCall, Settings2, ShieldCheck, Sun, X, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Activity, BookOpen, Building2, CircleHelp, Contact, FileUp, LayoutGrid, ListChecks, Lock, LogOut, Bell, Menu, Moon, PhoneCall, Settings2, ShieldCheck, Sun, X, type LucideIcon } from "lucide-react";
 import { LayoutGroup, MotionConfig, motion } from "motion/react";
+import { useRouter } from "next/navigation";
 import Link from "../app-link";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AvailabilityMember, EmployeeSession } from "../../lib/api";
-import { roleLabels, workspaceTitles } from "../../lib/workspace-labels";
+import { roleHomeHash, roleLabels, workspaceTitles } from "../../lib/workspace-labels";
 import ProjectLogo from "../project-logo";
+import DashboardTour, { completeDashboardTour, getActiveTourStep, shouldShowFirstTimeDashboardTour, startDashboardTour } from "./dashboard-tour";
 import styles from "./workspace-dashboard.module.css";
 
 export const easeOut: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -56,7 +58,8 @@ function visibleNavigation(permissions: EmployeeSession["permissions"]) {
 }
 
 export function workspaceSection(hash: string, permissions: EmployeeSession["permissions"]): WorkspaceSection {
-  const section = hash === "directory" || hash.startsWith("directory/") ? "organization"
+  const section = hash.startsWith("workspace/") ? "workspace"
+    : hash === "directory" || hash.startsWith("directory/") ? "organization"
     : hash.startsWith("customers/") ? "customers"
     : hash.startsWith("telephony/") ? "telephony"
     : hash === "notifications" || hash === "schedules" || hash.startsWith("communications/") ? "communications" : hash;
@@ -90,6 +93,19 @@ export default function WorkspaceDashboard({
     try { return localStorage.getItem(themeKey) === "dark"; } catch { return false; }
   });
   const drawer = useRef<HTMLDialogElement>(null);
+  const router = useRouter();
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const isPreview = Boolean(preview);
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      const activeStep = getActiveTourStep(session);
+      if (activeStep !== null) setTourStep(activeStep);
+      else if (!isPreview && shouldShowFirstTimeDashboardTour(session)) setTourStep(startDashboardTour(session));
+    });
+    return () => { active = false; };
+  }, [session, isPreview]);
   const links = visibleNavigation(session.permissions);
   const primaryLinks = (["workspace", "organization", "telephony"] as const)
     .flatMap((id) => links.filter((item) => item.id === id));
@@ -97,7 +113,7 @@ export default function WorkspaceDashboard({
   // The customer directory, spreadsheet import and assignment queue are parts of the Calling workspace page.
   const current = isCallingSection(active) ? "telephony" : active;
   const inMore = moreLinks.some(({ id }) => id === current);
-  const hrefFor = (id: WorkspaceSection) => id === "organization" ? "/organization" : "/#" + id;
+  const hrefFor = (id: WorkspaceSection) => id === "organization" ? "/organization" : id === "workspace" ? "/#" + roleHomeHash[session.role] : "/#" + id;
   const title = active === "organization" ? "Organization workspace" : active === "workspace" ? workspaceTitles[session.role]
     : isCallingSection(active) ? "Calling workspace"
     : links.find(({ id }) => id === active)?.label ?? workspaceTitles[session.role];
@@ -114,7 +130,7 @@ export default function WorkspaceDashboard({
       <div className={styles.dashboard} data-theme={dark ? "dark" : "light"}>
         <a className="skip-link" href="#workspace">Skip to workspace</a>
         {preview && <div className={styles.preview}>{preview}</div>}
-        <header className={styles.header}>
+        <header className={styles.header} data-tour="dashboard-nav">
           <Link className={styles.brand} href="/#workspace">
             <span className={styles.brandMark} aria-hidden="true"><ProjectLogo width={32} /></span>
             <span><strong>MY CONNECT</strong>{session.scope.organization_name.toUpperCase() !== "MY CONNECT" && <small>{session.scope.organization_name}</small>}</span>
@@ -133,7 +149,7 @@ export default function WorkspaceDashboard({
               </button>
             </nav>
           </LayoutGroup>
-          <div className={styles.account}>
+          <div className={styles.account} data-tour="account-tools">
             {availability && onAvailabilityChange && (
               <div
                 className={styles.presencePill}
@@ -169,6 +185,12 @@ export default function WorkspaceDashboard({
                 {unreadCount > 0 && <span className={styles.unreadBadge} aria-label={`${unreadCount} unread notifications`}>{unreadCount > 99 ? "99+" : unreadCount}</span>}
               </Link>
             )}
+            <button type="button" className={styles.tourTrigger} onClick={() => {
+              drawer.current?.close();
+              setTourStep(startDashboardTour(session));
+            }} aria-label="Take a workspace tour" title="Take a workspace tour">
+              <CircleHelp size={16} aria-hidden="true" /><span>Tour</span>
+            </button>
             <div className={styles.accountIdentity} title={session.name}>
               <span className={styles.avatar} aria-hidden="true">{initials}</span>
               <div><strong>{session.name}</strong><small>{roleLabels[session.role]}</small></div>
@@ -199,12 +221,18 @@ export default function WorkspaceDashboard({
         </dialog>
 
         <main id="workspace" tabIndex={-1} className={styles.main}>
-          <div className={styles.heading}>
+          <div className={styles.heading} data-tour="page-heading">
             <h1>{title}</h1>
             <p className={styles.scope}><span aria-hidden="true" />{scope}</p>
           </div>
           {children}
         </main>
+        {tourStep !== null && <DashboardTour session={session} stepIndex={tourStep} onStepChange={setTourStep}
+          onFinish={(returnHome) => {
+            completeDashboardTour(session);
+            setTourStep(null);
+            if (returnHome) router.push(`/#${roleHomeHash[session.role]}`);
+          }} />}
       </div>
     </MotionConfig>
   );

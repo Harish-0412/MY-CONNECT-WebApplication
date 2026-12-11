@@ -45,20 +45,27 @@ final class EmployeeLifecycle
             $employee = $this->managed($manager, $id, lock: true);
             $this->checkRevision($employee, $input['revision']);
             $scope = $this->validateScope($manager, $input);
+            if (! array_key_exists('manual_dial_enabled', $input)) {
+                $scope['manual_dial_enabled'] = (bool) $employee->manual_dial_enabled;
+            }
             $user = User::whereKey($employee->user_id)->lockForUpdate()->firstOrFail();
             $changed = $employee->branch_id !== $scope['branch_id'] || $employee->team_id !== $scope['team_id']
                 || $employee->role !== $scope['role'];
+            $callAccessChanged = (bool) $employee->manual_dial_enabled !== $scope['manual_dial_enabled'];
             $oldEndpoint = $employee->endpoint === null ? null : Crypt::decryptString($employee->endpoint);
             $endpointChanged = $oldEndpoint !== ($input['endpoint'] ?? null);
             $reason = $input['reason'] ?? null;
-            if (($changed || $endpointChanged) && $reason === null) {
+            if (($changed || $endpointChanged || $callAccessChanged) && $reason === null) {
                 throw ValidationException::withMessages(['reason' => 'Explain the access or call endpoint change.']);
             }
-            if ($changed) {
-                $this->recordMembership($id, $scope);
+            if ($changed || $callAccessChanged) {
+                if ($changed) {
+                    $this->recordMembership($id, $scope);
+                }
                 $user->session_version++;
                 $this->events->append($manager, $employee, $scope, WorkforceEvents::SCOPE_CHANGED, $user->session_version);
-                $this->audit->record($manager, $employee, 'employee.scope_changed', $reason);
+                $this->audit->record($manager, $employee,
+                    $changed ? 'employee.scope_changed' : 'employee.call_access_changed', $reason);
             }
             if ($endpointChanged) {
                 $this->audit->record($manager, $employee, 'employee.endpoint_changed', $reason);
@@ -230,7 +237,8 @@ final class EmployeeLifecycle
         }
 
         return ['role' => $input['role'], 'branch_id' => $branch->id, 'team_id' => $team,
-            'endpoint' => isset($input['endpoint']) ? Crypt::encryptString($input['endpoint']) : null];
+            'endpoint' => isset($input['endpoint']) ? Crypt::encryptString($input['endpoint']) : null,
+            'manual_dial_enabled' => (bool) ($input['manual_dial_enabled'] ?? false)];
     }
 
     private function recordMembership(string $id, array $scope): void

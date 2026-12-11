@@ -21,6 +21,7 @@ import WorkspaceDashboard, { isCallingSection, workspaceSection } from "./ui/wor
 import dashboardStyles from "./ui/workspace-dashboard.module.css";
 import WorkspaceOverview from "./ui/workspace-overview";
 import FirebaseAccess from "./firebase-access";
+import { roleHomeHash } from "../lib/workspace-labels";
 
 export default function LiveWorkspace({ legacy = false, organizationPage = false, signInPage = false }: { legacy?: boolean; organizationPage?: boolean; signInPage?: boolean }) {
   const [status, setStatus] = useState("Checking your session…");
@@ -106,6 +107,11 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
         window.location.replace("/");
         return;
       }
+      const homeHash = window.location.hash.slice(1);
+      if (!organizationPage && !signInPage && !user.mfa_enrollment_required
+        && (!homeHash || homeHash === "workspace" || (homeHash.startsWith("workspace/") && homeHash !== roleHomeHash[user.role]))) {
+        window.location.hash = roleHomeHash[user.role];
+      }
       const people = user.permissions.includes("directory.read") ? await api.directory() : null;
       if (isCurrent() && version === sessionVersion.current) {
         firebaseUser.current = user.firebase_uid ?? null;
@@ -118,7 +124,7 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
       signedOut();
       if (!(cause instanceof ApiError && [401, 403].includes(cause.status))) setError(message(cause));
     }
-  }, [signedOut, signInPage]);
+  }, [signedOut, signInPage, organizationPage]);
 
   useEffect(() => {
     let mounted = true;
@@ -317,7 +323,7 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
     setError("");
     try {
       await api.openDemoSession({ employee_id: id });
-      window.location.hash = "workspace";
+      window.location.hash = roleHomeHash[(await api.me()).role];
       await restore();
     } catch (cause) { setError(message(cause)); } finally { setPending(false); }
   }
@@ -356,6 +362,8 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
   const active = organizationPage ? "organization" : workspaceSection(section, session.permissions);
   const callingActive = isCallingSection(active);
   const callingLeadId = section.startsWith("telephony/lead/") ? section.slice("telephony/lead/".length) : "";
+  const callingTaskId = section.startsWith("telephony/task/") ? section.slice("telephony/task/".length) : "";
+  const callingCallId = section.startsWith("telephony/call/") ? section.slice("telephony/call/".length) : "";
   const customersPath = section.startsWith("customers") ? section : "customers";
   const showEmployeeDirectoryOnly =
     (organizationPage || section === "directory") &&
@@ -410,7 +418,8 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
       {active === "readiness" && <Readiness onSessionExpired={signedOut} />}
       {callingActive && <div className="calling-page">
         {session.permissions.includes("telephony.read") && (
-          <TelephonyWorkspace key={callingLeadId} session={session} initialLeadId={callingLeadId}
+          <TelephonyWorkspace key={[callingLeadId, callingTaskId, callingCallId].join(":")} session={session} initialLeadId={callingLeadId}
+            initialTaskId={callingTaskId} initialCallId={callingCallId}
             availabilitySignal={availabilitySignal}
             onAvailabilityUpdated={(updated) => setAvailability(updated)}
             onSessionExpired={signedOut} />
@@ -423,7 +432,7 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
           <Imports ownBranch={session.scope.branch_id} onSessionExpired={signedOut} />
         )}
         {session.permissions.includes("crm.assign") && (
-          <Assignments ownBranch={session.scope.branch_id} onSessionExpired={signedOut} />
+          <Assignments ownBranch={session.scope.branch_id} ownTeam={session.scope.team_id} onSessionExpired={signedOut} />
         )}
       </div>}
       {active === "communications" && (

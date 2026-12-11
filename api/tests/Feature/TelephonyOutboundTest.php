@@ -29,6 +29,7 @@ final class TelephonyOutboundTest extends TestCase
         ]);
         DB::table('employees')->whereIn('id', ['neha', 'rohan', 'sana'])->update([
             'endpoint' => Crypt::encryptString('+919800000010'),
+            'manual_dial_enabled' => true,
         ]);
     }
 
@@ -354,7 +355,7 @@ final class TelephonyOutboundTest extends TestCase
 
     public function test_employee_can_configure_self_service_endpoint_and_dial_domestic_number(): void
     {
-        DB::table('employees')->where('id', 'anika')->update(['endpoint' => null]);
+        DB::table('employees')->where('id', 'anika')->update(['endpoint' => null, 'manual_dial_enabled' => true]);
         $this->signIn('anika');
 
         $this->getJson('/api/v1/telephony/admission-context')

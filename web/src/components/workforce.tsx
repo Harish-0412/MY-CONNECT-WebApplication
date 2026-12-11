@@ -378,6 +378,7 @@ function EmployeeForm({ options, detail, preset, disabled, save }: {
   const [name, setName] = useState(detail?.name ?? "");
   const [email, setEmail] = useState(detail?.email ?? "");
   const [endpoint, setEndpoint] = useState(detail?.endpoint ?? "");
+  const [manualDial, setManualDial] = useState(detail?.manual_dial_enabled ?? false);
   const [endpointError, setEndpointError] = useState("");
   const teams = options.teams.filter((item) => item.branch_id === branch);
   const requiresTeam = role !== "" && options.team_required_roles.includes(role);
@@ -397,6 +398,7 @@ function EmployeeForm({ options, detail, preset, disabled, save }: {
       name: String(values.get("name")).trim(), role, branch_id: branch,
       team_id: requiresTeam ? team || null : null,
       endpoint: cleanedEndpoint || null,
+      manual_dial_enabled: manualDial,
       ...(detail ? { reason: String(values.get("reason")).trim() || undefined } : {}),
     }, String(values.get("email") ?? "").trim().toLowerCase());
   }
@@ -446,6 +448,10 @@ function EmployeeForm({ options, detail, preset, disabled, save }: {
           />
           <small id="endpoint-format">Optional. Member&apos;s personal mobile or SIP number that rings first on outbound calls (not the ExoPhone). {endpointHelp}</small>
           {endpointError && <small className="field-error" role="alert">{endpointError}</small>}
+        </FormField>
+        <FormField id="employee-manual-dial" label="Manual dialing access">
+          <label htmlFor="employee-manual-dial"><input id="employee-manual-dial" type="checkbox" checked={manualDial} onChange={(event) => setManualDial(event.target.checked)} /> Allow this person to dial numbers outside assigned CRM leads</label>
+          <small>Assigned lead calls remain available without this grant. An account setting may still disable manual dialing for everyone.</small>
         </FormField>
         {detail && (
           <FormField id="employee-reason" label="Reason for access or endpoint change">

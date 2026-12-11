@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("calling workspace separates lead and manual dialling", async ({ page }) => {
+  await page.context().addCookies([{ name: "my_connect_session", value: "test", domain: "localhost", path: "/" }]);
   await page.route("**/api/v1/**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const data = pathname === "/api/v1/me" ? {
@@ -27,10 +28,10 @@ test("calling workspace separates lead and manual dialling", async ({ page }) =>
 
   await page.goto("/#telephony/lead/LEAD-123");
   const form = page.getByRole("form", { name: "Place call" });
-  await expect(form.getByRole("radio", { name: "An existing lead" })).toBeChecked();
+  await expect(page.getByRole("button", { name: "Existing lead" })).toHaveAttribute("aria-pressed", "true");
   await expect(form.getByRole("textbox", { name: "Lead ID" })).toHaveValue("LEAD-123");
   await expect(form.getByRole("button", { name: "Place call" })).toBeEnabled();
-  await form.getByRole("radio", { name: "A phone number" }).check();
+  await page.getByRole("button", { name: "Phone number", exact: true }).click();
   await expect(form.getByRole("textbox", { name: "Lead ID" })).toHaveCount(0);
   await expect(form.getByRole("button", { name: "Place call" })).toBeDisabled();
   await form.getByRole("textbox", { name: "Phone number" }).fill("+919876543210");

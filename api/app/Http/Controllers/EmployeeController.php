@@ -41,7 +41,7 @@ final class EmployeeController
             ->whereIn('employees.role', $this->access->manageableRoles($actor))
             ->orderBy('users.name')->orderBy('employees.id')->paginate(25, [
                 'employees.id', 'users.name', 'users.email_verified_at', 'employees.role',
-                'employees.branch_id', 'employees.team_id', 'employees.extension', 'employees.active', 'employees.revision',
+                'employees.branch_id', 'employees.team_id', 'employees.extension', 'employees.active', 'employees.revision', 'employees.manual_dial_enabled',
             ], page: $input['page'] ?? 1);
 
         return response()->json([
@@ -76,6 +76,7 @@ final class EmployeeController
             'endpoint' => $record->endpoint === null ? null : Crypt::decryptString($record->endpoint),
             'restrictions' => $restrictions,
             'access_points' => $this->access->permissions($record),
+            'manual_dial_enabled' => (bool) $record->manual_dial_enabled,
             'memberships' => $history->map(fn ($entry) => [
                 ...((array) $entry),
                 'started_at' => Carbon::parse($entry->started_at, 'UTC')->toISOString(),
@@ -141,6 +142,7 @@ final class EmployeeController
             'branch_id' => ['required', 'string', 'max:48'],
             'team_id' => ['nullable', 'string', 'max:48'],
             'endpoint' => ['nullable', 'string', 'max:150', 'regex:/\A(?:\+[1-9][0-9]{6,14}|sip:[A-Za-z0-9._+%-]+@[A-Za-z0-9.-]+(?::[0-9]{1,5})?)\z/'],
+            'manual_dial_enabled' => ['sometimes', 'boolean'],
             ...($invite ? ['email' => ['required', 'email', 'max:254']] : [
                 'revision' => ['required', 'integer', 'min:1'], 'reason' => ['nullable', 'string', 'max:500'],
             ]),
@@ -155,6 +157,7 @@ final class EmployeeController
             'id' => $employee->id, 'name' => $employee->name, 'role' => $employee->role,
             'branch_id' => $employee->branch_id, 'team_id' => $employee->team_id,
             'extension' => $employee->extension, 'revision' => (int) $employee->revision,
+            'manual_dial_enabled' => (bool) $employee->manual_dial_enabled,
             'status' => ! $employee->active ? 'offboarded' : ($employee->email_verified_at ? 'active' : 'invited'),
         ];
     }

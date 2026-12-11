@@ -2725,10 +2725,11 @@ components:
         branch_id: { type: string }
         team_id: { type: [string, 'null'] }
         endpoint: { type: [string, 'null'] }
+        manual_dial_enabled: { type: boolean, description: Explicit permission to dial a number outside an assigned CRM lead }
         reason: { type: string, minLength: 1, maxLength: 500, description: Required when changing access scope or the call endpoint }
     ManagedEmployee:
       type: object
-      required: [id, name, role, branch_id, team_id, extension, revision, status]
+      required: [id, name, role, branch_id, team_id, extension, revision, status, manual_dial_enabled]
       properties:
         id: { type: string }
         name: { type: string }
@@ -2736,6 +2737,7 @@ components:
         branch_id: { type: string }
         team_id: { type: [string, 'null'] }
         extension: { type: [string, 'null'] }
+        manual_dial_enabled: { type: boolean }
         revision: { type: integer }
         status: { type: string, enum: [invited, active, offboarded] }
     EmployeeMembership:
@@ -2798,7 +2800,7 @@ components:
           items: { type: string, enum: [workspace.read, directory.read, structure.read, organization.manage, branches.manage, teams.manage, workforce.manage, governance.manage, governance.audit.read, crm.read, crm.intake, crm.import, crm.assign, privacy.read, privacy.manage, notification.read, notification.manage, schedule.read, schedule.manage, workflow.override, telephony.read, telephony.call, telephony.manual_dial, telephony.dispositions.resolve, telephony.tasks.manage] }
     WorkspaceDashboard:
       type: object
-      required: [timezone, people, structure, enquiries]
+      required: [timezone, people, structure, enquiries, operations]
       properties:
         timezone: { type: string }
         people:
@@ -2851,6 +2853,53 @@ components:
                   title: { type: string }
                   branch: { type: string }
                   created_at: { type: string, format: date-time }
+        operations:
+          type: object
+          required: [leads_in_scope, unassigned_leads, tasks_due_today, overdue_tasks, active_calls, pending_dispositions, leads, tasks, recent_calls]
+          properties:
+            leads_in_scope: { type: integer, minimum: 0 }
+            unassigned_leads: { type: integer, minimum: 0 }
+            tasks_due_today: { type: integer, minimum: 0 }
+            overdue_tasks: { type: integer, minimum: 0 }
+            active_calls: { type: integer, minimum: 0 }
+            pending_dispositions: { type: integer, minimum: 0 }
+            leads:
+              type: array
+              maxItems: 5
+              items:
+                type: object
+                required: [id, title, owner_name, branch, created_at]
+                properties:
+                  id: { type: string }
+                  title: { type: string }
+                  owner_name: { type: [string, 'null'] }
+                  branch: { type: string }
+                  created_at: { type: string, format: date-time }
+            tasks:
+              type: array
+              maxItems: 5
+              items:
+                type: object
+                required: [id, title, kind, due_at, assigned_employee_id, status]
+                properties:
+                  id: { type: string }
+                  title: { type: string }
+                  kind: { type: string }
+                  due_at: { type: string, format: date-time }
+                  assigned_employee_id: { type: [string, 'null'] }
+                  status: { type: string }
+            recent_calls:
+              type: array
+              maxItems: 5
+              items:
+                type: object
+                required: [id, destination_masked, outcome, ended_at, duration_seconds]
+                properties:
+                  id: { type: string }
+                  destination_masked: { type: [string, 'null'] }
+                  outcome: { type: [string, 'null'] }
+                  ended_at: { type: string, format: date-time }
+                  duration_seconds: { type: [integer, 'null'] }
     DirectoryPage:
       type: object
       required: [data, meta]

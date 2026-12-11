@@ -71,6 +71,10 @@ final class WorkforceAccess
             $filtered = array_values(array_intersect($allowed, array_map('strval', $accessPoints)));
             $allowed = in_array('workspace.read', $filtered, true) ? $filtered : array_values(array_unique(array_merge(['workspace.read'], $filtered)));
         }
+        if (in_array('telephony.call', $allowed, true)
+            && ! empty($employee->manual_dial_enabled)) {
+            $allowed[] = 'telephony.manual_dial';
+        }
         $restrictions = $this->decodeJson($employee->restrictions ?? null);
         $denied = is_array($restrictions['denied_permissions'] ?? null)
             ? array_map('strval', $restrictions['denied_permissions'])
@@ -84,7 +88,7 @@ final class WorkforceAccess
 
     public function rolePermissions(string $role): array
     {
-        $base = ['workspace.read', 'directory.read', 'crm.read', 'notification.read', 'schedule.read', 'telephony.read', 'telephony.call', 'telephony.manual_dial'];
+        $base = ['workspace.read', 'directory.read', 'crm.read', 'notification.read', 'schedule.read', 'telephony.read', 'telephony.call'];
 
         return array_merge($base, match ($role) {
             'super_admin' => ['structure.read', 'organization.manage', 'branches.manage', 'teams.manage',
@@ -104,14 +108,14 @@ final class WorkforceAccess
 
     public function allKnownPermissions(): array
     {
-        return $this->rolePermissions('super_admin');
+        return [...$this->rolePermissions('super_admin'), 'telephony.manual_dial'];
     }
 
     public function defaultRestrictions(string $role, ?string $branchName = null, ?string $teamName = null): array
     {
         $all = $this->allKnownPermissions();
         $allowed = $this->rolePermissions($role);
-        $denied = array_values(array_diff($all, $allowed));
+        $denied = array_values(array_diff($all, $allowed, ['telephony.manual_dial']));
 
         return match ($role) {
             'super_admin' => [

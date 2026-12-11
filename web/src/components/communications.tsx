@@ -22,7 +22,7 @@ export default function Communications({ section, session, inboxSignal = 0, onUn
   const scheduleView = canReadSchedules && (!canReadInbox || section === "schedules" || section === "communications/schedules");
 
   return <div className={styles.workspace}>
-    <div className={styles.intro}>
+    <div className={styles.intro} data-tour="communications-tabs">
       <div><span className={styles.kicker}>TEAM OPERATIONS</span><h2>Communications &amp; work</h2><p>Message colleagues across branches, receive push alerts, and keep every follow-up moving.</p></div>
       <nav className={styles.tabs} aria-label="Communications views">
         <a href="#communications/work" aria-current={workView ? "page" : undefined}>Work queue</a>
@@ -31,11 +31,11 @@ export default function Communications({ section, session, inboxSignal = 0, onUn
         {permissions.includes("workflow.override") && <a href="#communications/operations" aria-current={operationsView ? "page" : undefined}>Delivery operations</a>}
       </nav>
     </div>
-    {workView ? <Workflows session={session} onSessionExpired={onSessionExpired} /> : operationsView
+    <div data-tour="communications-content">{workView ? <Workflows session={session} onSessionExpired={onSessionExpired} /> : operationsView
       ? <DeliveryOperations onSessionExpired={onSessionExpired} canRunProof={permissions.includes("governance.manage")} /> : scheduleView
       ? <Schedules onSessionExpired={onSessionExpired} canManage={permissions.includes("schedule.manage")} />
       : canReadInbox
         ? <Notifications session={session} inboxSignal={inboxSignal} onUnreadChanged={onUnreadChanged} onSessionExpired={onSessionExpired} />
-        : <Schedules onSessionExpired={onSessionExpired} canManage={permissions.includes("schedule.manage")} />}
+        : <Schedules onSessionExpired={onSessionExpired} canManage={permissions.includes("schedule.manage")} />}</div>
   </div>;
 }

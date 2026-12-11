@@ -73,6 +73,9 @@
 .signOut:hover:enabled { background: var(--well); }
 .inboxTrigger { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 37px; padding: 0 12px; color: var(--ink); border: 1px solid var(--line); border-radius: 999px; background: var(--chrome); text-decoration: none; font-size: .8rem; font-weight: 760; white-space: nowrap; }
 .inboxTrigger:hover, .inboxTrigger[aria-current="page"] { background: var(--well); }
+.tourTrigger { display: inline-flex; align-items: center; gap: 5px; min-height: 37px; padding: 0 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--chrome); color: var(--ink); font: inherit; font-size: .8rem; font-weight: 760; white-space: nowrap; }
+.tourTrigger:hover { background: var(--well); }
+.tourTrigger:focus-visible { outline-offset: 3px; }
 .presencePill { display: inline-flex; align-items: center; gap: 7px; min-height: 37px; padding: 0 10px 0 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--chrome); color: var(--ink); font-size: .79rem; font-weight: 750; white-space: nowrap; }
 .presenceDot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #9aa39b; }
 .presenceDot[data-status="available"] { background: #1e8e5a; box-shadow: 0 0 0 3px #1e8e5a28; }
@@ -250,7 +253,13 @@
 @media (max-width: 700px) {
   .dashboard { padding-inline: 14px; }
   .navigation { display: none; }
-  .accountIdentity div { display: none; }
+  .header { gap: 7px; }
+  .account { gap: 5px; }
+  .accountIdentity { display: none; }
+  .inboxTrigger { width: 35px; padding: 0; justify-content: center; }
+  .inboxTrigger > span:not(.unreadBadge), .tourTrigger span { display: none; }
+  .tourTrigger { width: 35px; padding: 0; justify-content: center; }
+  .unreadBadge { position: absolute; top: -6px; right: -6px; }
   .presencePill { padding: 0 8px; font-size: .75rem; }
   .main { margin-top: 21px; }
   .heading { margin-bottom: 15px; align-items: flex-start; flex-wrap: wrap; }

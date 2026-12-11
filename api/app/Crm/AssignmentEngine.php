@@ -29,6 +29,7 @@ final class AssignmentEngine
     public function owners(stdClass $actor, string $branch, ?string $team): array
     {
         abort_unless(in_array($branch, $this->access->branches($actor)->pluck('id')->all(), true), 404);
+        $team = $this->assignmentTeam($actor, $branch, $team);
 
         return $this->eligible($branch, $team)->orderBy('users.name')->orderBy('employees.id')
             ->get(['employees.id', 'employees.team_id', 'users.name'])
@@ -70,6 +71,9 @@ final class AssignmentEngine
             }
             $leads = $this->leads($actor, $input['lead_ids'], $input['lead_versions'] ?? []);
             $employee = $input['employee_id'] ?? null;
+            if ($actor->role === 'team_leader' && $employee === null) {
+                throw ValidationException::withMessages(['employee_id' => 'Choose a member of your team.']);
+            }
             $owner = null;
             if ($employee !== null) {
                 $owner = $this->eligibility($actor, $employee, $leads->first()->branch_id);
@@ -103,7 +107,7 @@ final class AssignmentEngine
             }
             $branch = $input['branch_id'];
             abort_unless(in_array($branch, $this->access->branches($actor)->pluck('id')->all(), true), 404);
-            $team = $input['team_id'] ?? null;
+            $team = $this->assignmentTeam($actor, $branch, $input['team_id'] ?? null);
             $eligible = $this->eligible($branch, $team)->orderBy('employees.id')
                 ->get(['employees.id', 'employees.team_id', 'users.name'])->values();
             if ($eligible->isEmpty()) {
@@ -230,6 +234,7 @@ final class AssignmentEngine
             ->whereNotNull('users.email_verified_at')->whereIn('employees.role', ['employee', 'team_leader'])
             ->whereIn('employees.branch_id', $this->access->branches($actor)->pluck('id'))
             ->when($branch !== null, fn (Builder $query) => $query->where('employees.branch_id', $branch))
+            ->when($actor->role === 'team_leader', fn (Builder $query) => $query->where('employees.team_id', $actor->team_id))
             ->first(['employees.id', 'employees.team_id', 'employees.branch_id', 'users.name']);
         if ($row === null) {
             throw ValidationException::withMessages([
@@ -238,6 +243,25 @@ final class AssignmentEngine
         }
 
         return $row;
+    }
+
+    private function assignmentTeam(stdClass $actor, string $branch, ?string $team): ?string
+    {
+        if ($actor->role === 'team_leader') {
+            abort_unless($actor->team_id !== null && $this->access->teams($actor)
+                ->where('teams.id', $actor->team_id)->where('teams.branch_id', $branch)->exists(), 403);
+            if ($team !== null && $team !== $actor->team_id) {
+                throw ValidationException::withMessages(['team_id' => 'Choose your own team.']);
+            }
+
+            return $actor->team_id;
+        }
+        if ($team !== null && ! $this->access->teams($actor)->where('teams.id', $team)
+            ->where('teams.branch_id', $branch)->exists()) {
+            throw ValidationException::withMessages(['team_id' => 'Choose a team in the selected branch.']);
+        }
+
+        return $team;
     }
 
     private function eligible(string $branch, ?string $team): Builder

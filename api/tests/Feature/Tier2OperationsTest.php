@@ -148,6 +148,35 @@ final class Tier2OperationsTest extends TestCase
         $this->getJson('/api/v1/crm/queues')->assertForbidden();
     }
 
+    public function test_team_leader_cannot_assign_across_teams_or_request_another_team_pool(): void
+    {
+        $this->signIn('mira');
+        $lead = $this->postJson('/api/v1/crm/leads', $this->enquiry())->assertCreated()->json('data');
+        DB::table('crm_leads')->where('id', $lead['id'])->update(['team_id' => 'blr-intake']);
+        $payload = ['request_id' => (string) Str::uuid(), 'lead_ids' => [$lead['id']], 'employee_id' => 'rohan'];
+
+        $this->signIn('arjun');
+        $this->getJson('/api/v1/crm/assignment-owners?branch_id=bengaluru')->assertOk()
+            ->assertJsonMissing(['id' => 'rohan']);
+        $this->getJson('/api/v1/crm/assignment-owners?branch_id=bengaluru&team_id=blr-follow-up')->assertUnprocessable();
+        $this->postJson('/api/v1/crm/assignments', $payload)->assertUnprocessable();
+        $this->postJson('/api/v1/crm/assignments', array_replace($payload, ['employee_id' => null]))->assertUnprocessable();
+        $this->postJson('/api/v1/crm/assignments/round-robin', [
+            'request_id' => (string) Str::uuid(), 'branch_id' => 'bengaluru', 'team_id' => 'blr-follow-up',
+            'lead_ids' => [$lead['id']],
+        ])->assertUnprocessable();
+        $this->postJson('/api/v1/crm/assignments/round-robin', [
+            'request_id' => (string) Str::uuid(), 'branch_id' => 'bengaluru', 'lead_ids' => [$lead['id']],
+        ])->assertOk();
+        $this->assertContains(DB::table('crm_leads')->where('id', $lead['id'])->value('owner_id'), ['arjun', 'neha']);
+
+        $this->signIn('mira');
+        $this->getJson('/api/v1/crm/assignment-owners?branch_id=bengaluru&team_id=pun-intake')->assertUnprocessable();
+        $this->getJson('/api/v1/crm/assignment-owners?branch_id=pune')->assertNotFound();
+        $this->signIn('anika');
+        $this->getJson('/api/v1/crm/assignment-owners?branch_id=pune&team_id=pun-intake')->assertOk();
+    }
+
     public function test_privacy_request_lifecycle_suppresses_and_erases_contact(): void
     {
         $this->signIn('mira');

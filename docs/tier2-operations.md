@@ -51,6 +51,8 @@ Open **Assignment queue**. It lists enquiries with no owner in your scope. Selec
 - **Assign selected** moves them to one active employee in the same branch, or back to the branch queue when no employee is chosen.
 - **Round robin** distributes them in turn across the eligible employees of the branch. The position is stored per branch and team.
 
+Team Leaders see only their team's intake queue. Their owner list, manual assignment, and round robin pool are restricted to that team, including for direct API requests. They cannot return work to the branch queue. Branch Admins can assign within their branch; Super Admins can assign within their organization. A requested `team_id` must belong to the selected branch and the signed-in manager's scope.
+
 Each row sends its lead version. A lead changed by another person returns a conflict, and the queue reloads. Every move writes an assignment row with the branch, team, employee, previous owner, actor, rule and time. The lead timeline records the change.
 
 When an employee is offboarded, their open enquiries return to the branch queue in the same transaction. The assignment history keeps the earlier owner.

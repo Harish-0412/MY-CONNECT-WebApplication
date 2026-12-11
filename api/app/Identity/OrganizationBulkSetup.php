@@ -804,6 +804,7 @@ final class OrganizationBulkSetup
                     'endpoint' => $payload['call_endpoint'] ? Crypt::encryptString($payload['call_endpoint']) : null,
                     'restrictions' => json_encode($payload['restrictions'], JSON_THROW_ON_ERROR),
                     'access_points' => json_encode($payload['access_points'], JSON_THROW_ON_ERROR),
+                    'manual_dial_enabled' => in_array('telephony.manual_dial', $payload['access_points'], true),
                     'extension' => $payload['extension'],
                 ];
                 $created = $this->employees->createPending($actor->organization_id, $payload['worker_name'], $payload['worker_email'], $scope);
@@ -844,12 +845,14 @@ final class OrganizationBulkSetup
                         'reason' => $payload['notes'] ?? ('Bulk setup: '.$batch->filename),
                         'restrictions' => json_encode($payload['restrictions'], JSON_THROW_ON_ERROR),
                         'access_points' => json_encode($payload['access_points'], JSON_THROW_ON_ERROR),
+                        'manual_dial_enabled' => in_array('telephony.manual_dial', $payload['access_points'], true),
                     ]);
                     $counts['workers_updated']++;
                 } elseif ($current !== null && $payload['role'] === 'super_admin') {
                     DB::table('employees')->where('id', $employeeId)->update([
                         'restrictions' => json_encode($payload['restrictions'], JSON_THROW_ON_ERROR),
                         'access_points' => json_encode($payload['access_points'], JSON_THROW_ON_ERROR),
+                        'manual_dial_enabled' => in_array('telephony.manual_dial', $payload['access_points'], true),
                         'revision' => $current->revision + 1,
                     ]);
                     User::whereKey($current->user_id)->update(['name' => $payload['worker_name']]);
@@ -902,7 +905,7 @@ final class OrganizationBulkSetup
 
     private function parseAccessPoints(string $raw, string $role, array &$errors): array
     {
-        $roleAllowed = $this->access->rolePermissions($role);
+        $roleAllowed = [...$this->access->rolePermissions($role), 'telephony.manual_dial'];
         $allKnown = $this->access->allKnownPermissions();
         $cleaned = trim($raw);
         if ($cleaned === '' || in_array(mb_strtolower($cleaned), ['all', 'default', 'role_default'], true)) {

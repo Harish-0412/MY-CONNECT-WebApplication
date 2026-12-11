@@ -29,6 +29,7 @@ final class DashboardController
         $total = (int) $roles->sum('total');
         $active = (int) $roles->sum('active');
         $invited = (int) $roles->sum('invited');
+        $operations = $this->operations($actor, $today);
 
         return response()->json(['data' => [
             'timezone' => $timezone,
@@ -57,7 +58,54 @@ final class DashboardController
                         'created_at' => CarbonImmutable::parse($row->created_at, 'UTC')->toISOString(),
                     ]),
             ],
+            'operations' => $operations,
         ]]);
+    }
+
+    private function operations(object $actor, CarbonImmutable $today): array
+    {
+        $canReadTelephony = in_array('telephony.read', $this->access->permissions($actor), true);
+        $now = CarbonImmutable::now('UTC');
+        $tomorrow = $today->addDay()->utc()->format('Y-m-d H:i:s.u');
+        $instant = $now->format('Y-m-d H:i:s.u');
+        $leads = $this->access->leads($actor);
+        $tasks = DB::table('tasks')->where('organization_id', $actor->organization_id)
+            ->when($actor->branch_id !== null, fn (Builder $q) => $q->where('branch_id', $actor->branch_id))
+            ->when($actor->team_id !== null, fn (Builder $q) => $q->where('team_id', $actor->team_id))
+            ->when($actor->role === 'employee', fn (Builder $q) => $q->where('assigned_employee_id', $actor->id));
+        $calls = DB::table('call_sessions')->where('organization_id', $actor->organization_id)
+            ->when($actor->branch_id !== null, fn (Builder $q) => $q->where('branch_id', $actor->branch_id))
+            ->when($actor->team_id !== null, fn (Builder $q) => $q->where('team_id', $actor->team_id))
+            ->when($actor->role === 'employee', fn (Builder $q) => $q->where('employee_id', $actor->id));
+        $dispositions = DB::table('call_dispositions')->where('organization_id', $actor->organization_id)
+            ->when($actor->branch_id !== null, fn (Builder $q) => $q->where('branch_id', $actor->branch_id))
+            ->when($actor->team_id !== null, fn (Builder $q) => $q->where('team_id', $actor->team_id))
+            ->when($actor->role === 'employee', fn (Builder $q) => $q->where('accountable_employee_id', $actor->id));
+        $openTasks = (clone $tasks)->whereIn('status', ['open', 'escalated'])
+            ->whereIn('kind', ['follow_up', 'missed_call_callback']);
+
+        return [
+            'leads_in_scope' => (clone $leads)->count(),
+            'unassigned_leads' => $actor->role === 'employee' ? 0 : (clone $leads)->whereNull('crm_leads.owner_id')->count(),
+            'tasks_due_today' => $canReadTelephony ? (clone $openTasks)->where('due_at', '<', $tomorrow)->where('due_at', '>=', $instant)->count() : 0,
+            'overdue_tasks' => $canReadTelephony ? (clone $openTasks)->where('due_at', '<', $instant)->count() : 0,
+            'active_calls' => $canReadTelephony ? (clone $calls)->where('state', '!=', 'terminal')->count() : 0,
+            'pending_dispositions' => $canReadTelephony ? (clone $dispositions)->where('status', 'pending')->count() : 0,
+            'leads' => (clone $leads)->orderByDesc('crm_leads.created_at')->orderByDesc('crm_leads.id')->limit(5)
+                ->get(['crm_leads.id', 'crm_leads.title', 'crm_leads.created_at', 'crm_leads.owner_name', 'branches.name as branch'])
+                ->map(fn ($row) => ['id' => $row->id, 'title' => $row->title, 'owner_name' => $row->owner_name,
+                    'branch' => $row->branch, 'created_at' => CarbonImmutable::parse($row->created_at, 'UTC')->toISOString()])->all(),
+            'tasks' => $canReadTelephony ? (clone $openTasks)->orderBy('due_at')->orderBy('id')->limit(5)
+                ->get(['id', 'title', 'kind', 'due_at', 'assigned_employee_id', 'status'])
+                ->map(fn ($row) => ['id' => $row->id, 'title' => $row->title, 'kind' => $row->kind,
+                    'due_at' => CarbonImmutable::parse($row->due_at, 'UTC')->toISOString(),
+                    'assigned_employee_id' => $row->assigned_employee_id, 'status' => $row->status])->all() : [],
+            'recent_calls' => $canReadTelephony ? (clone $calls)->where('state', 'terminal')->orderByDesc('ended_at')->orderByDesc('id')->limit(5)
+                ->get(['id', 'destination_masked', 'terminal_outcome', 'ended_at', 'requested_at', 'duration_seconds'])
+                ->map(fn ($row) => ['id' => $row->id, 'destination_masked' => $row->destination_masked,
+                    'outcome' => $row->terminal_outcome, 'ended_at' => CarbonImmutable::parse($row->ended_at ?? $row->requested_at, 'UTC')->toISOString(),
+                    'duration_seconds' => $row->duration_seconds])->all() : [],
+        ];
     }
 
     private function activity(Builder $leads, CarbonImmutable $today): array

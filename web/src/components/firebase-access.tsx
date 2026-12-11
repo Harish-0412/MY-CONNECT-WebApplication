@@ -75,7 +75,11 @@ export default function FirebaseAccess({ mode, resumeExisting = true, serviceErr
       return;
     }
     const idToken = await user.getIdToken(true);
-    await next(token ? await api.acceptFirebaseInvitation(token, idToken) : await api.firebaseSession(idToken), user);
+    if (token) {
+      await next(await api.acceptFirebaseInvitation(token, idToken), user);
+      return;
+    }
+    await next(await api.firebaseSession(idToken), user);
   }
 
   const resume = useEffectEvent(continueWith);

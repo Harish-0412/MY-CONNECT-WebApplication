@@ -2003,6 +2003,8 @@ export interface components {
                     id: string;
                     title: string;
                     owner_name: string | null;
+                    contact_id?: string;
+                    contact_name?: string;
                     branch: string;
                     /** Format: date-time */
                     created_at: string;
@@ -2013,8 +2015,12 @@ export interface components {
                     kind: string;
                     /** Format: date-time */
                     due_at: string;
+                    is_overdue?: boolean;
                     assigned_employee_id: string | null;
+                    assigned_employee_name?: string | null;
                     status: string;
+                    lead_id?: string | null;
+                    contact_name?: string | null;
                 }[];
                 recent_calls: {
                     id: string;
@@ -2023,7 +2029,80 @@ export interface components {
                     /** Format: date-time */
                     ended_at: string;
                     duration_seconds: number | null;
+                    lead_id?: string | null;
+                    lead_title?: string | null;
+                    employee_name?: string | null;
+                    disposition_status?: string | null;
                 }[];
+                calling_health?: {
+                    calls_today: number;
+                    answered_today: number;
+                    missed_or_failed_today: number;
+                    active_calls: number;
+                    pending_dispositions: number;
+                };
+                alerts?: {
+                    pending_invitations: number;
+                    open_privacy_requests: number;
+                    recent_audit_count: number;
+                    recent_audit: {
+                        id: string;
+                        actor_role: string | null;
+                        action: string;
+                        target_type: string;
+                        reason: string | null;
+                        /** Format: date-time */
+                        occurred_at: string;
+                    }[];
+                    unread_notifications: number;
+                    recent_notifications: {
+                        id: string;
+                        title: string;
+                        category: string;
+                        action_url: string | null;
+                        unread: boolean;
+                        /** Format: date-time */
+                        created_at: string;
+                    }[];
+                };
+                breakdowns?: {
+                    branches: {
+                        id: string;
+                        name: string;
+                        leads_total: number;
+                        unassigned_leads: number;
+                        overdue_tasks: number;
+                        active_calls: number;
+                        calls_today: number;
+                        answered_today: number;
+                        pending_dispositions: number;
+                        active_staff: number;
+                        invited_staff: number;
+                    }[];
+                    teams: {
+                        id: string;
+                        name: string;
+                        branch_id: string;
+                        member_count: number;
+                        leads_total: number;
+                        unassigned_leads: number;
+                        overdue_tasks: number;
+                        active_calls: number;
+                        pending_dispositions: number;
+                    }[];
+                    members: {
+                        employee_id: string;
+                        name: string;
+                        role: components["schemas"]["Role"];
+                        team_id: string | null;
+                        assigned_leads: number;
+                        open_tasks: number;
+                        overdue_tasks: number;
+                        pending_dispositions: number;
+                        calls_today: number;
+                        answered_today: number;
+                    }[];
+                };
             };
         };
         DirectoryPage: {

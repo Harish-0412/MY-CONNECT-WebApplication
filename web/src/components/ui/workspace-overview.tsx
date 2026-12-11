@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowUpRight, CalendarDays, Contact, Layers3, Plus, Users } from "lucide-react";
-import { LayoutGroup, animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
+import { ArrowUpRight, CalendarDays, Contact, Plus, Users } from "lucide-react";
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { onSnapshot } from "firebase/firestore";
 import { api, ApiError, type EmployeeSession, type WorkspaceDashboard } from "../../lib/api";
@@ -141,14 +141,13 @@ export default function WorkspaceOverview({ session, revision, onSessionExpired 
         {!data && !failed && <div className={styles.loadNotice} role="status">Loading dashboard figures…</div>}
         {data && !failed && (
           <motion.div key={view} initial={reduced ? false : "hidden"} animate="shown" variants={{ hidden: {}, shown: { transition: { staggerChildren: reduced ? 0 : 0.045 } } }} className={styles.panels}>
-            {view === "summary" && <MetricCards data={data} role={session.role} />}
             <div className={styles.featureGrid} data-view={view} data-tour="dashboard-trends">
               {view !== "enquiries" && <ActiveAccounts people={data.people} />}
               {view !== "people" && <EnquiryChart activity={data.enquiries.activity} />}
               {view === "people" && <RoleMix people={data.people} />}
             </div>
             {view !== "people" && <div className={styles.detailGrid} data-view={view} data-tour="dashboard-details">
-              <RecentEnquiries enquiries={data.enquiries.recent} timezone={data.timezone} />
+              {view === "enquiries" && <RecentEnquiries enquiries={data.enquiries.recent} timezone={data.timezone} />}
               {view === "summary" && <RoleMix people={data.people} />}
             </div>}
           </motion.div>
@@ -178,50 +177,6 @@ const panelMotion = {
   hidden: { opacity: 0, y: 12 },
   shown: { opacity: 1, y: 0, transition: { duration: 0.48, ease: easeOut } },
 };
-
-function Count({ value }: { value: number }) {
-  const reduced = useReducedMotion();
-  const count = useMotionValue(reduced ? value : 0);
-  const output = useTransform(count, (current) => number.format(Math.round(current)));
-
-  useEffect(() => {
-    if (reduced) { count.set(value); return; }
-    const animation = animate(count, value, { duration: 0.75, ease: easeOut });
-    return () => animation.stop();
-  }, [count, value, reduced]);
-
-  return <><span className="visually-hidden">{number.format(value)}</span><motion.span aria-hidden="true">{output}</motion.span></>;
-}
-
-const scopeWords: Record<EmployeeSession["role"], { people: string; contacts: string; enquiries: string; structure: string }> = {
-  super_admin: { people: "People across workspace", contacts: "Customer contacts", enquiries: "Total enquiries", structure: "Organization structure" },
-  branch_admin: { people: "People in branch", contacts: "Contacts in branch", enquiries: "Enquiries in branch", structure: "Teams in branch" },
-  team_leader: { people: "People in team", contacts: "Contacts in team", enquiries: "Enquiries in team", structure: "Teams in scope" },
-  employee: { people: "Workspace people", contacts: "Customer contacts", enquiries: "Total enquiries", structure: "Teams in scope" },
-};
-
-function MetricCards({ data, role }: { data: WorkspaceDashboard; role: EmployeeSession["role"] }) {
-  const words = scopeWords[role] ?? scopeWords.super_admin;
-  const metrics = [
-    { title: words.people, value: data.people.total, detail: `${number.format(data.people.active)} active accounts`, icon: Users, href: "/organization#directory", link: "Browse people" },
-    { title: words.contacts, value: data.enquiries.contacts, detail: "With visible enquiries", icon: Contact, href: "#customers", link: "Browse contacts" },
-    { title: words.enquiries, value: data.enquiries.total, detail: role === "super_admin" ? "Across your workspace" : "In your assigned scope", icon: Layers3, href: "#customers", link: "Open CRM" },
-  ];
-  if (data.structure) metrics.push({ title: words.structure, value: data.structure.teams,
-    detail: `${number.format(data.structure.branches)} branches · ${number.format(data.structure.departments)} departments`,
-    icon: Layers3, href: "/organization", link: "View structure" });
-
-  return <section aria-label="Key figures" className={styles.metrics} data-tour="dashboard-metrics">
-    {metrics.map(({ title, value, detail, icon: Icon, href, link }, index) => (
-      <motion.article variants={panelMotion} key={title} className={styles.metric} data-tone={index}>
-        <div className={styles.metricTop}><h2>{title}</h2><span className={styles.metricIcon}><Icon size={17} aria-hidden="true" /></span></div>
-        <p className={styles.metricValue}><Count value={value} /></p>
-        <p className={styles.metricDetail}>{detail}</p>
-        <DashboardLink href={href}>{link}</DashboardLink>
-      </motion.article>
-    ))}
-  </section>;
-}
 
 function ActiveAccounts({ people }: { people: WorkspaceDashboard["people"] }) {
   const id = useId();

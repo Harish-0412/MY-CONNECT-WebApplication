@@ -194,7 +194,10 @@
   gap: 2px;
 }
 
-.segmented button {
+.segmented button,
+.segmented a {
+  display: inline-flex;
+  align-items: center;
   min-height: 34px;
   padding: 6px 14px;
   border: 0;
@@ -203,15 +206,18 @@
   color: var(--muted);
   font-size: .84rem;
   font-weight: 740;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.segmented button:hover:enabled {
+.segmented button:hover:enabled,
+.segmented a:hover {
   background: var(--chrome);
   color: var(--ink);
 }
 
-.segmented button[aria-pressed="true"] {
+.segmented button[aria-pressed="true"],
+.segmented a[aria-current="page"] {
   background: var(--surface);
   color: var(--ink);
   box-shadow: 0 1px 4px #17261923;

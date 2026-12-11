@@ -324,4 +324,77 @@ class OrganizationWorkspaceTest extends TestCase
         $this->artisan('workforce:cancel-bootstrap', ['organization_id' => $active, 'reason' => 'Already activated'])->assertFailed();
         $this->assertDatabaseHas('organizations', ['id' => $active]);
     }
+
+    public function test_role_dashboard_breakdowns_and_alerts_are_strictly_scoped_per_role(): void
+    {
+        $now = now('UTC');
+        foreach ([['bengaluru', 'blr-pr'], ['pune', 'pun-pr']] as [$branch, $id]) {
+            DB::table('crm_privacy_requests')->insert([
+                'id' => $id, 'organization_id' => 'my-connect', 'branch_id' => $branch,
+                'reference' => 'PR-'.$id, 'kind' => 'opt_out', 'channel' => 'call',
+                'status' => 'received', 'revision' => 1, 'created_by' => 'anika',
+                'sla_due_at' => $now->copy()->addDays(5), 'created_at' => $now, 'updated_at' => $now,
+            ]);
+        }
+        DB::table('notifications')->insert([
+            'notification_key' => (string) Str::ulid(), 'organization_id' => 'my-connect',
+            'branch_id' => 'bengaluru', 'recipient_employee_id' => 'neha',
+            'category' => 'message', 'title' => 'Neha alert', 'body' => 'Check callback',
+            'status' => 'delivered', 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        DB::table('notifications')->insert([
+            'notification_key' => (string) Str::ulid(), 'organization_id' => 'my-connect',
+            'branch_id' => 'pune', 'recipient_employee_id' => 'sana',
+            'category' => 'message', 'title' => 'Sana alert', 'body' => 'Other branch',
+            'status' => 'delivered', 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        DB::table('privileged_audit')->insert([
+            'entry_key' => (string) Str::ulid(), 'organization_id' => 'my-connect',
+            'actor_employee_id' => 'anika', 'actor_role' => 'super_admin',
+            'action' => 'governance.checked', 'reason' => 'Audit test',
+            'occurred_at' => $now,
+        ]);
+
+        $this->signIn('neha');
+        $neha = $this->getJson('/api/v1/dashboard')->assertOk()->json('data.operations');
+        $this->assertSame([], $neha['breakdowns']['branches']);
+        $this->assertSame([], $neha['breakdowns']['teams']);
+        $this->assertSame([], $neha['breakdowns']['members']);
+        $this->assertSame(0, $neha['alerts']['open_privacy_requests']);
+        $this->assertSame(0, $neha['alerts']['recent_audit_count']);
+        $this->assertSame(1, $neha['alerts']['unread_notifications']);
+        $this->getJson('/api/v1/telephony/availability')->assertOk()
+            ->assertJsonPath('data.snapshot.branch_count', 1);
+
+        $this->signIn('arjun');
+        $arjun = $this->getJson('/api/v1/dashboard')->assertOk()->json('data.operations');
+        $this->assertSame([], $arjun['breakdowns']['branches']);
+        $this->assertSame([], $arjun['breakdowns']['teams']);
+        $memberIds = array_column($arjun['breakdowns']['members'], 'employee_id');
+        $this->assertContains('neha', $memberIds);
+        $this->assertNotContains('rohan', $memberIds);
+        $this->assertNotContains('sana', $memberIds);
+        $this->assertSame(0, $arjun['alerts']['open_privacy_requests']);
+        $this->assertSame(0, $arjun['alerts']['recent_audit_count']);
+
+        $this->signIn('mira');
+        $mira = $this->getJson('/api/v1/dashboard')->assertOk()->json('data.operations');
+        $this->assertSame([], $mira['breakdowns']['branches']);
+        $teamIds = array_column($mira['breakdowns']['teams'], 'id');
+        $this->assertContains('blr-intake', $teamIds);
+        $this->assertNotContains('pun-intake', $teamIds);
+        $branchMemberIds = array_column($mira['breakdowns']['members'], 'employee_id');
+        $this->assertContains('rohan', $branchMemberIds);
+        $this->assertNotContains('sana', $branchMemberIds);
+        $this->assertSame(1, $mira['alerts']['open_privacy_requests']);
+        $this->assertSame(0, $mira['alerts']['recent_audit_count']);
+
+        $this->signIn('anika');
+        $anika = $this->getJson('/api/v1/dashboard')->assertOk()->json('data.operations');
+        $branchIds = array_column($anika['breakdowns']['branches'], 'id');
+        $this->assertContains('bengaluru', $branchIds);
+        $this->assertContains('pune', $branchIds);
+        $this->assertSame(2, $anika['alerts']['open_privacy_requests']);
+        $this->assertGreaterThanOrEqual(1, $anika['alerts']['recent_audit_count']);
+    }
 }

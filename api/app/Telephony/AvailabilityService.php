@@ -143,14 +143,16 @@ final class AvailabilityService
             return true;
         }));
 
+        $traffic = $this->trafficSummary($actor, $resolvedSettings, $scopedRows);
+
         return [
             'my_availability' => $myRow,
-            'traffic' => $this->trafficSummary($actor, $resolvedSettings, $scopedRows),
+            'traffic' => $traffic,
             'roster' => $actor->role === 'employee' ? [$myRow] : $filteredRoster,
             'snapshot' => [
                 'generated_at' => $snapshot['generated_at'],
                 'ttl_seconds' => self::PRESENCE_TTL_SECONDS,
-                'branch_count' => count($snapshot['branches']),
+                'branch_count' => count($traffic['branches']),
                 'employee_count' => count($scopedRows),
             ],
         ];

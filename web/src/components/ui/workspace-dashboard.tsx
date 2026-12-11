@@ -1,12 +1,12 @@
 "use client";
 
 import "@fontsource-variable/urbanist";
-import { ArrowUpRight, Activity, BookOpen, Building2, CircleHelp, Contact, FileUp, LayoutGrid, ListChecks, Lock, LogOut, Bell, Menu, Moon, PhoneCall, Settings2, ShieldCheck, Sun, X, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Activity, BarChart3, BookOpen, Building2, CalendarClock, CircleHelp, Contact, FileUp, LayoutGrid, ListChecks, Lock, LogOut, Bell, Menu, Moon, PhoneCall, Settings2, ShieldCheck, Sun, Users, X, type LucideIcon } from "lucide-react";
 import { LayoutGroup, MotionConfig, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import Link from "../app-link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { AvailabilityMember, EmployeeSession } from "../../lib/api";
+import type { AvailabilityMember, EmployeeSession, Role } from "../../lib/api";
 import { roleHomeHash, roleLabels, workspaceTitles } from "../../lib/workspace-labels";
 import ProjectLogo from "../project-logo";
 import DashboardTour, { completeDashboardTour, getActiveTourStep, shouldShowFirstTimeDashboardTour, startDashboardTour } from "./dashboard-tour";
@@ -14,56 +14,160 @@ import styles from "./workspace-dashboard.module.css";
 
 export const easeOut: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
-type WorkspaceSection = "workspace" | "telephony" | "customers" | "imports" | "assignments" | "privacy" | "communications" | "readiness" | "organization" | "administrators" | "audit" | "catalog";
+export type WorkspaceSection =
+  | "workspace"
+  | "telephony"
+  | "callbacks"
+  | "calls"
+  | "customers"
+  | "imports"
+  | "assignments"
+  | "reports"
+  | "privacy"
+  | "communications"
+  | "schedules"
+  | "readiness"
+  | "organization"
+  | "staff"
+  | "administrators"
+  | "audit"
+  | "catalog";
 
 type NavigationItem = {
   id: WorkspaceSection;
   label: string;
+  href: string;
   icon: LucideIcon;
   permission?: EmployeeSession["permissions"][number];
-  /** Hidden sections live inside another page, so they stay out of the menus. */
-  hidden?: boolean;
+  primary?: boolean;
 };
 
-const navigation: NavigationItem[] = [
-  { id: "workspace", label: "Overview", icon: LayoutGrid },
-  { id: "organization", label: "Organization structure", icon: Building2, permission: "structure.read" },
-  { id: "telephony", label: "Calling workspace", icon: PhoneCall, permission: "telephony.read" },
-  { id: "customers", label: "Customer directory", icon: Contact, permission: "crm.read", hidden: true },
-  { id: "imports", label: "Spreadsheet import", icon: FileUp, permission: "crm.import", hidden: true },
-  { id: "assignments", label: "Assignment queue", icon: ListChecks, permission: "crm.assign", hidden: true },
-  { id: "privacy", label: "Privacy requests", icon: Lock, permission: "privacy.read" },
-  { id: "communications", label: "Inbox & messages", icon: Bell, permission: "notification.read" },
-  { id: "administrators", label: "Administrators", icon: ShieldCheck, permission: "governance.manage" },
-  { id: "audit", label: "Privileged audit", icon: BookOpen, permission: "governance.audit.read" },
-  { id: "catalog", label: "CRM settings", icon: Settings2, permission: "crm.intake" },
-  { id: "readiness", label: "Staging readiness", icon: Activity, permission: "governance.manage" },
+const allNavigableSections: NavigationItem[] = [
+  { id: "workspace", label: "Overview", href: "/#workspace", icon: LayoutGrid },
+  { id: "organization", label: "Organization structure", href: "/organization", icon: Building2, permission: "structure.read" },
+  { id: "staff", label: "Staff", href: "/organization#workforce", icon: Users, permission: "workforce.manage" },
+  { id: "telephony", label: "Calling workspace", href: "/#telephony", icon: PhoneCall, permission: "telephony.read" },
+  { id: "callbacks", label: "My callbacks", href: "/#telephony/callbacks", icon: CalendarClock, permission: "telephony.read" },
+  { id: "calls", label: "Recent calls", href: "/#telephony/calls", icon: PhoneCall, permission: "telephony.read" },
+  { id: "customers", label: "Customer directory", href: "/#customers", icon: Contact, permission: "crm.read" },
+  { id: "imports", label: "Spreadsheet import", href: "/#imports", icon: FileUp, permission: "crm.import" },
+  { id: "assignments", label: "Assignment queue", href: "/#assignments", icon: ListChecks, permission: "crm.assign" },
+  { id: "reports", label: "Reports", href: "/#reports", icon: BarChart3, permission: "crm.read" },
+  { id: "privacy", label: "Privacy requests", href: "/#privacy", icon: Lock, permission: "privacy.read" },
+  { id: "communications", label: "Inbox & messages", href: "/#communications/inbox", icon: Bell, permission: "notification.read" },
+  { id: "schedules", label: "Schedules", href: "/#communications/schedules", icon: CalendarClock, permission: "schedule.read" },
+  { id: "administrators", label: "Governance", href: "/#administrators", icon: ShieldCheck, permission: "governance.manage" },
+  { id: "audit", label: "Audit", href: "/#audit", icon: BookOpen, permission: "governance.audit.read" },
+  { id: "catalog", label: "CRM settings", href: "/#catalog", icon: Settings2, permission: "crm.intake" },
+  { id: "readiness", label: "Staging readiness", href: "/#readiness", icon: Activity, permission: "governance.manage" },
 ];
+
+function roleNavigationItems(role: Role): NavigationItem[] {
+  const home = "/#" + roleHomeHash[role];
+  if (role === "employee") {
+    return [
+      { id: "workspace", label: "Overview", href: home, icon: LayoutGrid, primary: true },
+      { id: "customers", label: "My leads", href: "/#customers", icon: Contact, permission: "crm.read", primary: true },
+      { id: "callbacks", label: "My callbacks", href: "/#telephony/callbacks", icon: CalendarClock, permission: "telephony.read", primary: true },
+      { id: "calls", label: "Recent calls", href: "/#telephony/calls", icon: PhoneCall, permission: "telephony.read", primary: true },
+      { id: "communications", label: "Inbox", href: "/#communications/inbox", icon: Bell, permission: "notification.read", primary: true },
+      { id: "telephony", label: "Calling workspace", href: "/#telephony", icon: PhoneCall, permission: "telephony.read" },
+      { id: "organization", label: "My profile", href: "/organization#directory", icon: Users, permission: "directory.read" },
+      { id: "schedules", label: "Schedules", href: "/#communications/schedules", icon: CalendarClock, permission: "schedule.read" },
+    ];
+  }
+  if (role === "team_leader") {
+    return [
+      { id: "workspace", label: "Overview", href: home, icon: LayoutGrid, primary: true },
+      { id: "assignments", label: "Team queue", href: "/#assignments", icon: ListChecks, permission: "crm.assign", primary: true },
+      { id: "telephony", label: "Team calls", href: "/#telephony", icon: PhoneCall, permission: "telephony.read", primary: true },
+      { id: "customers", label: "Team leads", href: "/#customers", icon: Contact, permission: "crm.read", primary: true },
+      { id: "callbacks", label: "Team callbacks", href: "/#telephony/callbacks", icon: CalendarClock, permission: "telephony.read" },
+      { id: "organization", label: "Team structure", href: "/organization", icon: Building2, permission: "structure.read" },
+      { id: "communications", label: "Inbox & messages", href: "/#communications/inbox", icon: Bell, permission: "notification.read" },
+      { id: "schedules", label: "Schedules", href: "/#communications/schedules", icon: CalendarClock, permission: "schedule.read" },
+    ];
+  }
+  if (role === "branch_admin") {
+    return [
+      { id: "workspace", label: "Overview", href: home, icon: LayoutGrid, primary: true },
+      { id: "staff", label: "Staff", href: "/organization#workforce", icon: Users, permission: "workforce.manage", primary: true },
+      { id: "assignments", label: "Assignments", href: "/#assignments", icon: ListChecks, permission: "crm.assign", primary: true },
+      { id: "reports", label: "Branch reports", href: "/#reports", icon: BarChart3, permission: "crm.read", primary: true },
+      { id: "telephony", label: "Calling workspace", href: "/#telephony", icon: PhoneCall, permission: "telephony.read" },
+      { id: "customers", label: "Branch leads", href: "/#customers", icon: Contact, permission: "crm.read" },
+      { id: "organization", label: "Branch structure", href: "/organization", icon: Building2, permission: "structure.read" },
+      { id: "imports", label: "Spreadsheet import", href: "/#imports", icon: FileUp, permission: "crm.import" },
+      { id: "privacy", label: "Privacy requests", href: "/#privacy", icon: Lock, permission: "privacy.read" },
+      { id: "catalog", label: "CRM settings", href: "/#catalog", icon: Settings2, permission: "crm.intake" },
+      { id: "communications", label: "Inbox & messages", href: "/#communications/inbox", icon: Bell, permission: "notification.read" },
+    ];
+  }
+  return [
+    { id: "workspace", label: "Overview", href: home, icon: LayoutGrid, primary: true },
+    { id: "organization", label: "Branches", href: "/organization", icon: Building2, permission: "structure.read", primary: true },
+    { id: "administrators", label: "Governance", href: "/#administrators", icon: ShieldCheck, permission: "governance.manage", primary: true },
+    { id: "audit", label: "Audit", href: "/#audit", icon: BookOpen, permission: "governance.audit.read", primary: true },
+    { id: "reports", label: "Organization reporting", href: "/#reports", icon: BarChart3, permission: "crm.read", primary: true },
+    { id: "telephony", label: "Calling workspace", href: "/#telephony", icon: PhoneCall, permission: "telephony.read" },
+    { id: "staff", label: "Staff", href: "/organization#workforce", icon: Users, permission: "workforce.manage" },
+    { id: "assignments", label: "Assignments", href: "/#assignments", icon: ListChecks, permission: "crm.assign" },
+    { id: "customers", label: "Customer directory", href: "/#customers", icon: Contact, permission: "crm.read" },
+    { id: "imports", label: "Spreadsheet import", href: "/#imports", icon: FileUp, permission: "crm.import" },
+    { id: "privacy", label: "Privacy requests", href: "/#privacy", icon: Lock, permission: "privacy.read" },
+    { id: "catalog", label: "CRM settings", href: "/#catalog", icon: Settings2, permission: "crm.intake" },
+    { id: "communications", label: "Inbox & messages", href: "/#communications/inbox", icon: Bell, permission: "notification.read" },
+    { id: "readiness", label: "Staging readiness", href: "/#readiness", icon: Activity, permission: "governance.manage" },
+  ];
+}
 
 const themeKey = "my-connect-workspace-theme";
 
-// These sections are parts of one Calling workspace page.
-const callingSections = ["telephony", "customers", "imports", "assignments"];
+const callingSections: WorkspaceSection[] = ["telephony", "callbacks", "calls"];
 
 export function isCallingSection(id: WorkspaceSection) {
   return callingSections.includes(id);
 }
 
-function permittedNavigation(permissions: EmployeeSession["permissions"]) {
-  return navigation.filter(({ permission }) => !permission || permissions.includes(permission));
+function permittedNavigation(permissions: EmployeeSession["permissions"], items: NavigationItem[] = allNavigableSections) {
+  return items.filter(({ permission }) => !permission || permissions.includes(permission));
 }
 
-function visibleNavigation(permissions: EmployeeSession["permissions"]) {
-  return permittedNavigation(permissions).filter(({ hidden }) => !hidden);
-}
-
-export function workspaceSection(hash: string, permissions: EmployeeSession["permissions"]): WorkspaceSection {
+export function workspaceSection(hash: string, permissions: EmployeeSession["permissions"], role?: Role): WorkspaceSection {
   const section = hash.startsWith("workspace/") ? "workspace"
     : hash === "directory" || hash.startsWith("directory/") ? "organization"
+    : hash === "workforce" ? "staff"
     : hash.startsWith("customers/") ? "customers"
+    : hash === "telephony/callbacks" ? "callbacks"
+    : hash === "telephony/calls" ? "calls"
     : hash.startsWith("telephony/") ? "telephony"
-    : hash === "notifications" || hash === "schedules" || hash.startsWith("communications/") ? "communications" : hash;
+    : hash === "reports" && (role === "super_admin" || role === "branch_admin") ? "reports"
+    : hash === "schedules" || hash === "communications/schedules" ? "schedules"
+    : hash === "notifications" || hash.startsWith("communications/") ? "communications" : hash;
   return permittedNavigation(permissions).find(({ id }) => id === section)?.id ?? "workspace";
+}
+
+function sectionTitle(active: WorkspaceSection, role: Role, links: NavigationItem[]): string {
+  if (active === "workspace") return workspaceTitles[role];
+  if (active === "organization") {
+    return role === "super_admin" ? "Branches & organization"
+      : role === "branch_admin" ? "Branch structure & staff"
+        : role === "team_leader" ? "Team structure" : "My profile";
+  }
+  if (active === "customers") {
+    return role === "employee" ? "My leads"
+      : role === "team_leader" ? "Team leads"
+        : role === "branch_admin" ? "Branch leads" : "Customer directory";
+  }
+  if (active === "callbacks") return role === "employee" ? "My callbacks" : "Team callbacks";
+  if (active === "calls") return "Recent calls";
+  if (active === "telephony") return role === "team_leader" ? "Team calls" : "Calling workspace";
+  if (active === "assignments") return role === "team_leader" ? "Team queue" : "Assignment queue";
+  if (active === "reports") return role === "branch_admin" ? "Branch reports" : "Organization reporting";
+  if (active === "staff") return "Staff";
+  if (active === "administrators") return "Governance";
+  if (active === "audit") return "Audit";
+  return links.find(({ id }) => id === active)?.label ?? workspaceTitles[role];
 }
 
 export default function WorkspaceDashboard({
@@ -106,17 +210,12 @@ export default function WorkspaceDashboard({
     });
     return () => { active = false; };
   }, [session, isPreview]);
-  const links = visibleNavigation(session.permissions);
-  const primaryLinks = (["workspace", "organization", "telephony"] as const)
-    .flatMap((id) => links.filter((item) => item.id === id));
-  const moreLinks = links.filter(({ id }) => !primaryLinks.some((item) => item.id === id));
-  // The customer directory, spreadsheet import and assignment queue are parts of the Calling workspace page.
-  const current = isCallingSection(active) ? "telephony" : active;
+  const links = permittedNavigation(session.permissions, roleNavigationItems(session.role));
+  const primaryLinks = links.filter((item) => item.primary);
+  const moreLinks = links.filter((item) => !item.primary);
+  const current = active;
   const inMore = moreLinks.some(({ id }) => id === current);
-  const hrefFor = (id: WorkspaceSection) => id === "organization" ? "/organization" : id === "workspace" ? "/#" + roleHomeHash[session.role] : "/#" + id;
-  const title = active === "organization" ? "Organization workspace" : active === "workspace" ? workspaceTitles[session.role]
-    : isCallingSection(active) ? "Calling workspace"
-    : links.find(({ id }) => id === active)?.label ?? workspaceTitles[session.role];
+  const title = sectionTitle(active, session.role, links);
   const scope = [session.scope.branch_name, session.scope.team_name].filter(Boolean).join(" · ") || session.scope.organization_name;
   const initials = session.name.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join("");
 
@@ -131,14 +230,14 @@ export default function WorkspaceDashboard({
         <a className="skip-link" href="#workspace">Skip to workspace</a>
         {preview && <div className={styles.preview}>{preview}</div>}
         <header className={styles.header} data-tour="dashboard-nav">
-          <Link className={styles.brand} href="/#workspace">
+          <Link className={styles.brand} href={`/#${roleHomeHash[session.role]}`}>
             <span className={styles.brandMark} aria-hidden="true"><ProjectLogo width={32} /></span>
             <span><strong>MY CONNECT</strong>{session.scope.organization_name.toUpperCase() !== "MY CONNECT" && <small>{session.scope.organization_name}</small>}</span>
           </Link>
           <LayoutGroup id="workspace-navigation">
             <nav aria-label="Workspace" className={styles.navigation}>
-              {primaryLinks.map(({ id, label }) => (
-                <Link key={id} href={hrefFor(id)} aria-current={current === id ? "page" : undefined}>
+              {primaryLinks.map(({ id, label, href }) => (
+                <Link key={href} href={href} aria-current={current === id ? "page" : undefined}>
                   {current === id && <motion.span layoutId="current" className={styles.navSelection} />}
                   <span>{label}</span>
                 </Link>
@@ -202,7 +301,7 @@ export default function WorkspaceDashboard({
         </header>
 
         <nav className={styles.dock} aria-label="Workspace tools">
-          {primaryLinks.map(({ id, label, icon: Icon }) => <Link key={id} href={hrefFor(id)} aria-label={label} title={label} data-active={current === id}><Icon size={18} /></Link>)}
+          {primaryLinks.map(({ id, label, href, icon: Icon }) => <Link key={href} href={href} aria-label={label} title={label} data-active={current === id}><Icon size={18} /></Link>)}
           <button className={styles.menuButton} type="button" onClick={() => drawer.current?.showModal()} aria-haspopup="dialog" aria-label="More workspace sections" title="More workspace sections" data-active={inMore}><Menu size={18} /></button>
         </nav>
 
@@ -212,7 +311,7 @@ export default function WorkspaceDashboard({
             <button type="button" aria-label="Close menu" onClick={() => drawer.current?.close()}><X size={18} /></button>
           </div>
           <nav aria-label="All workspace sections">
-            {moreLinks.map(({ id, label, icon: Icon }) => <Link key={id} href={hrefFor(id)} onClick={() => drawer.current?.close()} aria-current={active === id ? "page" : undefined}>
+            {moreLinks.map(({ id, label, href, icon: Icon }) => <Link key={href} href={href} onClick={() => drawer.current?.close()} aria-current={active === id ? "page" : undefined}>
               <Icon size={18} aria-hidden="true" />{label}
               {id === "communications" && unreadCount > 0 && <span className={styles.unreadBadge}>{unreadCount}</span>}
             </Link>)}

@@ -2873,6 +2873,8 @@ components:
                   id: { type: string }
                   title: { type: string }
                   owner_name: { type: [string, 'null'] }
+                  contact_id: { type: string }
+                  contact_name: { type: string }
                   branch: { type: string }
                   created_at: { type: string, format: date-time }
             tasks:
@@ -2886,8 +2888,12 @@ components:
                   title: { type: string }
                   kind: { type: string }
                   due_at: { type: string, format: date-time }
+                  is_overdue: { type: boolean }
                   assigned_employee_id: { type: [string, 'null'] }
+                  assigned_employee_name: { type: [string, 'null'] }
                   status: { type: string }
+                  lead_id: { type: [string, 'null'] }
+                  contact_name: { type: [string, 'null'] }
             recent_calls:
               type: array
               maxItems: 5
@@ -2900,6 +2906,103 @@ components:
                   outcome: { type: [string, 'null'] }
                   ended_at: { type: string, format: date-time }
                   duration_seconds: { type: [integer, 'null'] }
+                  lead_id: { type: [string, 'null'] }
+                  lead_title: { type: [string, 'null'] }
+                  employee_name: { type: [string, 'null'] }
+                  disposition_status: { type: [string, 'null'] }
+            calling_health:
+              type: object
+              required: [calls_today, answered_today, missed_or_failed_today, active_calls, pending_dispositions]
+              properties:
+                calls_today: { type: integer, minimum: 0 }
+                answered_today: { type: integer, minimum: 0 }
+                missed_or_failed_today: { type: integer, minimum: 0 }
+                active_calls: { type: integer, minimum: 0 }
+                pending_dispositions: { type: integer, minimum: 0 }
+            alerts:
+              type: object
+              required: [pending_invitations, open_privacy_requests, recent_audit_count, recent_audit, unread_notifications, recent_notifications]
+              properties:
+                pending_invitations: { type: integer, minimum: 0 }
+                open_privacy_requests: { type: integer, minimum: 0 }
+                recent_audit_count: { type: integer, minimum: 0 }
+                recent_audit:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, actor_role, action, target_type, reason, occurred_at]
+                    properties:
+                      id: { type: string }
+                      actor_role: { type: [string, 'null'] }
+                      action: { type: string }
+                      target_type: { type: string }
+                      reason: { type: [string, 'null'] }
+                      occurred_at: { type: string, format: date-time }
+                unread_notifications: { type: integer, minimum: 0 }
+                recent_notifications:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, title, category, action_url, unread, created_at]
+                    properties:
+                      id: { type: string }
+                      title: { type: string }
+                      category: { type: string }
+                      action_url: { type: [string, 'null'] }
+                      unread: { type: boolean }
+                      created_at: { type: string, format: date-time }
+            breakdowns:
+              type: object
+              required: [branches, teams, members]
+              properties:
+                branches:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, name, leads_total, unassigned_leads, overdue_tasks, active_calls, calls_today, answered_today, pending_dispositions, active_staff, invited_staff]
+                    properties:
+                      id: { type: string }
+                      name: { type: string }
+                      leads_total: { type: integer, minimum: 0 }
+                      unassigned_leads: { type: integer, minimum: 0 }
+                      overdue_tasks: { type: integer, minimum: 0 }
+                      active_calls: { type: integer, minimum: 0 }
+                      calls_today: { type: integer, minimum: 0 }
+                      answered_today: { type: integer, minimum: 0 }
+                      pending_dispositions: { type: integer, minimum: 0 }
+                      active_staff: { type: integer, minimum: 0 }
+                      invited_staff: { type: integer, minimum: 0 }
+                teams:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, name, branch_id, member_count, leads_total, unassigned_leads, overdue_tasks, active_calls, pending_dispositions]
+                    properties:
+                      id: { type: string }
+                      name: { type: string }
+                      branch_id: { type: string }
+                      member_count: { type: integer, minimum: 0 }
+                      leads_total: { type: integer, minimum: 0 }
+                      unassigned_leads: { type: integer, minimum: 0 }
+                      overdue_tasks: { type: integer, minimum: 0 }
+                      active_calls: { type: integer, minimum: 0 }
+                      pending_dispositions: { type: integer, minimum: 0 }
+                members:
+                  type: array
+                  items:
+                    type: object
+                    required: [employee_id, name, role, team_id, assigned_leads, open_tasks, overdue_tasks, pending_dispositions, calls_today, answered_today]
+                    properties:
+                      employee_id: { type: string }
+                      name: { type: string }
+                      role: { $ref: '#/components/schemas/Role' }
+                      team_id: { type: [string, 'null'] }
+                      assigned_leads: { type: integer, minimum: 0 }
+                      open_tasks: { type: integer, minimum: 0 }
+                      overdue_tasks: { type: integer, minimum: 0 }
+                      pending_dispositions: { type: integer, minimum: 0 }
+                      calls_today: { type: integer, minimum: 0 }
+                      answered_today: { type: integer, minimum: 0 }
     DirectoryPage:
       type: object
       required: [data, meta]

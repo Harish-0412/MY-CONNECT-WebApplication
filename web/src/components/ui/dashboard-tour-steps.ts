@@ -31,8 +31,15 @@ export function dashboardTourSteps(session: EmployeeSession): DashboardTourStep[
   add({ id: "welcome", chapter: "Your workspace", href: home, target: '[data-tour="page-heading"]',
     heading: `Welcome to your ${roleLabels[role]} workspace`,
     description: `This is your starting point after sign-in. Every figure, list and action is limited to ${scope}. This tour opens the pages available to your role and shows where to continue your work.`, icon: Sparkles });
+  const navDescription = role === "employee"
+    ? "Use My leads, My callbacks, Recent calls and Inbox at the top to jump straight to your assigned work. More opens Calling workspace, My profile and Schedules."
+    : role === "team_leader"
+      ? "Use Team queue, Team calls and Team leads at the top to manage your team's backlog and calls. More opens Team callbacks, Team structure and Inbox."
+      : role === "branch_admin"
+        ? "Use Staff, Assignments and Branch reports at the top to manage your branch team and queues. More opens Calling workspace, Branch leads, Imports, Privacy and CRM settings."
+        : "Use Branches, Governance, Audit and Organization reporting at the top. More opens Calling workspace, Staff, Assignments, Customer directory, Imports, Privacy, CRM settings and Readiness.";
   add({ id: "navigation", chapter: "Your workspace", href: home, target: '[data-tour="dashboard-nav"]',
-    heading: "Move between your services", description: "Use Overview, Organization and Calling at the top. More opens the remaining sections for your role. On a small screen, use the bottom dock and its More button.", icon: Compass });
+    heading: "Move between your services", description: navDescription, icon: Compass });
   add({ id: "hero", chapter: "Your workspace", href: home, target: '[data-tour="work-hero"]',
     heading: role === "employee" ? "My work today" : role === "team_leader" ? "Your team at a glance" : role === "branch_admin" ? "Your branch at a glance" : "The organization at a glance",
     description: role === "employee" ? "Start here to see your assigned enquiries and follow-ups. A new assignment appears in your own queue without choosing a role or searching another team's work."

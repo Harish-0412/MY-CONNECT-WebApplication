@@ -20,6 +20,7 @@ import TelephonyWorkspace from "./telephony";
 import WorkspaceDashboard, { isCallingSection, workspaceSection } from "./ui/workspace-dashboard";
 import dashboardStyles from "./ui/workspace-dashboard.module.css";
 import WorkspaceOverview from "./ui/workspace-overview";
+import RoleReports from "./ui/role-reports";
 import FirebaseAccess from "./firebase-access";
 import { roleHomeHash } from "../lib/workspace-labels";
 
@@ -59,7 +60,11 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
     const navigate = () => setSection(window.location.hash.slice(1));
     navigate();
     window.addEventListener("hashchange", navigate);
-    return () => window.removeEventListener("hashchange", navigate);
+    window.addEventListener("popstate", navigate);
+    return () => {
+      window.removeEventListener("hashchange", navigate);
+      window.removeEventListener("popstate", navigate);
+    };
   }, []);
 
   useEffect(() => {
@@ -359,8 +364,11 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
   );
   if (mode === "mfa_enrollment") return <Enrollment onComplete={restore} onSignOut={signOut} />;
   if (!session) return null;
-  const active = organizationPage ? "organization" : workspaceSection(section, session.permissions);
+  const active = organizationPage
+    ? (section === "workforce" && session.role === "branch_admin" && session.permissions.includes("workforce.manage") ? "staff" : "organization")
+    : workspaceSection(section, session.permissions, session.role);
   const callingActive = isCallingSection(active);
+  const callingFocus = active === "callbacks" ? "callbacks" : active === "calls" ? "calls" : "full";
   const callingLeadId = section.startsWith("telephony/lead/") ? section.slice("telephony/lead/".length) : "";
   const callingTaskId = section.startsWith("telephony/task/") ? section.slice("telephony/task/".length) : "";
   const callingCallId = section.startsWith("telephony/call/") ? section.slice("telephony/call/".length) : "";
@@ -384,7 +392,7 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
       {showEmployeeDirectoryOnly && (
         <MemberDirectory directory={directory} pending={pending} onPage={page} />
       )}
-      {active === "organization" && !showEmployeeDirectoryOnly && (session.permissions.includes("structure.read")
+      {(active === "organization" || active === "staff") && !showEmployeeDirectoryOnly && (session.permissions.includes("structure.read")
         ? <div className="organization-onboarding">
           <Organization
             permissions={session.permissions}
@@ -416,26 +424,36 @@ function WorkspaceContent({ onStatus, legacy, organizationPage, signInPage }: { 
       {active === "catalog" && <CatalogSettings ownBranch={session.scope.branch_id} onSessionExpired={signedOut} />}
       {active === "privacy" && <Privacy ownBranch={session.scope.branch_id} onSessionExpired={signedOut} />}
       {active === "readiness" && <Readiness onSessionExpired={signedOut} />}
-      {callingActive && <div className="calling-page">
-        {session.permissions.includes("telephony.read") && (
-          <TelephonyWorkspace key={[callingLeadId, callingTaskId, callingCallId].join(":")} session={session} initialLeadId={callingLeadId}
+      {active === "reports" && (
+        <RoleReports key={`reports-${session.employee_id}`} session={session} revision={change} onSessionExpired={signedOut} />
+      )}
+      {callingActive && session.permissions.includes("telephony.read") && (
+        <div className="calling-page">
+          <TelephonyWorkspace key={[callingFocus, callingLeadId, callingTaskId, callingCallId].join(":")} session={session}
+            focus={callingFocus} initialLeadId={callingLeadId}
             initialTaskId={callingTaskId} initialCallId={callingCallId}
             availabilitySignal={availabilitySignal}
             onAvailabilityUpdated={(updated) => setAvailability(updated)}
             onSessionExpired={signedOut} />
-        )}
-        {session.permissions.includes("crm.read") && (
-          <Customers key={customersPath} path={customersPath} manage={session.permissions.includes("crm.intake")}
+        </div>
+      )}
+      {active === "customers" && session.permissions.includes("crm.read") && (
+        <div className="calling-page">
+          <Customers key={customersPath} path={customersPath} role={session.role} manage={session.permissions.includes("crm.intake")}
             canCall={session.permissions.includes("telephony.call")} onSessionExpired={signedOut} />
-        )}
-        {session.permissions.includes("crm.import") && (
+        </div>
+      )}
+      {active === "imports" && session.permissions.includes("crm.import") && (
+        <div className="calling-page">
           <Imports ownBranch={session.scope.branch_id} onSessionExpired={signedOut} />
-        )}
-        {session.permissions.includes("crm.assign") && (
-          <Assignments ownBranch={session.scope.branch_id} ownTeam={session.scope.team_id} onSessionExpired={signedOut} />
-        )}
-      </div>}
-      {active === "communications" && (
+        </div>
+      )}
+      {active === "assignments" && session.permissions.includes("crm.assign") && (
+        <div className="calling-page">
+          <Assignments role={session.role} ownBranch={session.scope.branch_id} ownTeam={session.scope.team_id} onSessionExpired={signedOut} />
+        </div>
+      )}
+      {(active === "communications" || active === "schedules") && (
         <Communications section={section} session={session} inboxSignal={inboxSignal}
           onUnreadChanged={refreshUnread} onSessionExpired={signedOut} />
       )}

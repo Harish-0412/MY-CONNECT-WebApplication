@@ -113,6 +113,41 @@ function dashboard(actor: Employee): WorkspaceDashboard {
         owner_name: person(lead.ownerId ?? "")?.name ?? null, branch: branchName(lead.branch_id) ?? "",
         created_at: lead.created_at })),
       tasks: [], recent_calls: [],
+      calling_health: { calls_today: 0, answered_today: 0, missed_or_failed_today: 0, active_calls: 0, pending_dispositions: 0 },
+      alerts: {
+        pending_invitations: actor.role === "super_admin" || actor.role === "branch_admin" ? members.filter((row) => row.status === "invited").length : 0,
+        open_privacy_requests: 0,
+        recent_audit_count: actor.role === "super_admin" ? audit.length : 0,
+        recent_audit: actor.role === "super_admin" ? audit.slice(0, 4).map((entry) => ({
+          id: entry.id, actor_role: entry.actor_role, action: entry.action, target_type: entry.target_type,
+          reason: entry.reason, occurred_at: entry.occurred_at,
+        })) : [],
+        unread_notifications: 0,
+        recent_notifications: [],
+      },
+      breakdowns: {
+        branches: actor.role === "super_admin" ? scope.branches.map((branch) => ({
+          id: branch.id, name: branch.name,
+          leads_total: crm.filter((lead) => lead.branch_id === branch.id).length,
+          unassigned_leads: crm.filter((lead) => lead.branch_id === branch.id && !lead.ownerId).length,
+          overdue_tasks: 0, active_calls: 0, calls_today: 0, answered_today: 0, pending_dispositions: 0,
+          active_staff: members.filter((member) => member.branch_id === branch.id && member.status === "active").length,
+          invited_staff: members.filter((member) => member.branch_id === branch.id && member.status === "invited").length,
+        })) : [],
+        teams: actor.role === "super_admin" || actor.role === "branch_admin" ? scope.teams.map((team) => ({
+          id: team.id, name: team.name, branch_id: team.branch_id ?? "",
+          member_count: members.filter((member) => member.team_id === team.id).length,
+          leads_total: crm.filter((lead) => person(lead.ownerId ?? "")?.team_id === team.id).length,
+          unassigned_leads: 0, overdue_tasks: 0, active_calls: 0, pending_dispositions: 0,
+        })) : [],
+        members: actor.role === "team_leader" || actor.role === "branch_admin" ? members
+          .filter((member) => member.role === "employee" || member.role === "team_leader")
+          .map((member) => ({
+            employee_id: member.id, name: member.name, role: member.role, team_id: member.team_id,
+            assigned_leads: crm.filter((lead) => lead.ownerId === member.id).length,
+            open_tasks: 0, overdue_tasks: 0, pending_dispositions: 0, calls_today: 0, answered_today: 0,
+          })) : [],
+      },
     },
   };
 }

@@ -821,7 +821,7 @@ final class OrganizationBulkSetup
                     $payload['role'] === 'super_admin' ? 'super_admin.invited' : 'employee.invited',
                     $payload['notes'] ?? ('Bulk setup: '.$batch->filename)
                 );
-                $exposed = InvitationService::expose($created['invitation_token']);
+                $exposed = InvitationService::expose($created['invitation_token'], $created['invitation_mailed']);
                 if ($exposed !== null) {
                     $invitations[] = [
                         'employee_id' => $employeeId,

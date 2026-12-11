@@ -2,9 +2,18 @@
 .hero { display: flex; justify-content: space-between; align-items: start; gap: 24px; padding: clamp(24px, 3vw, 40px); border-radius: 26px; color: #f8fbf5; background: radial-gradient(circle at 84% 20%, #758f65 0, transparent 35%), linear-gradient(135deg, #152b22, #244838 70%, #385b41); }
 .hero h2 { max-width: 690px; margin: 7px 0 9px; font-size: clamp(1.7rem, 3vw, 2.8rem); line-height: 1.1; letter-spacing: -.045em; }
 .hero p { max-width: 670px; margin: 0; color: #d5e4d5; }
+.heroActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.heroAction { display: inline-flex; align-items: center; gap: 5px; padding: 8px 13px; border-radius: 999px; border: 1px solid #ffffff42; background: #ffffff14; color: #f8fbf5; text-decoration: none; font-size: .8rem; font-weight: 760; }
+.heroAction:hover { background: #ffffff28; }
 .eyebrow, .kicker { font-size: .73rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .hero .eyebrow { color: #b8e0ab; }
 .scope { flex: none; max-width: 210px; border: 1px solid #ffffff45; border-radius: 100px; padding: 8px 14px; font-size: .78rem; font-weight: 700; text-align: center; }
+.emptyHero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 18px; padding: 22px 24px; border: 1px dashed var(--line); border-radius: 22px; background: var(--surface); }
+.emptyHero h3 { margin: 4px 0 6px; font-size: 1.18rem; }
+.emptyHero p { margin: 0; max-width: 660px; color: var(--muted); font-size: .9rem; line-height: 1.45; }
+.emptyActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.emptyAction { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); text-decoration: none; font-size: .82rem; font-weight: 760; }
+.emptyAction:hover { background: var(--well); }
 .metrics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .root[data-role="employee"] .metrics, .root[data-role="team_leader"] .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .metric { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 138px; padding: 18px; border: 1px solid var(--line); border-radius: 20px; color: var(--ink); background: var(--surface); text-decoration: none; transition: transform .2s, box-shadow .2s; }
@@ -22,17 +31,32 @@
 .panel header > a { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--ink); font-size: .78rem; font-weight: 700; }
 .panel ul { padding: 0; margin: 0; list-style: none; }
 .panel li + li { border-top: 1px solid var(--line); }
+.rowLinkWrap { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rowLinkWrap > a:first-child { flex: 1; min-width: 0; }
+.inlineCall { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px !important; border: 1px solid var(--line); border-radius: 999px; background: var(--card); font-size: .76rem; font-weight: 760; }
+.inlineCall:hover { background: var(--well); }
 .panel li a { display: flex; align-items: center; gap: 11px; padding: 12px 2px; color: var(--ink); text-decoration: none; }
 .panel li a:hover strong { text-decoration: underline; }
 .panel li a span { min-width: 0; flex: 1; }
 .panel li strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
 .panel li small { display: block; margin-top: 3px; color: var(--muted); font-size: .75rem; text-transform: capitalize; }
 .panel li time { flex: none; color: var(--muted); font-size: .73rem; }
+.badge { display: inline-block; margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: #fee2e2; color: #991b1b; font-size: .68rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+.badgeNeutral { background: var(--well); color: var(--ink); }
+.tableWrap { overflow-x: auto; }
+.tableWrap table { width: 100%; border-collapse: collapse; font-size: .83rem; }
+.tableWrap th, .tableWrap td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.tableWrap th { color: var(--muted); font-size: .73rem; font-weight: 780; text-transform: uppercase; letter-spacing: .04em; }
+.num { text-align: right !important; font-variant-numeric: tabular-nums; }
+.summaryStrip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.summaryBox { padding: 10px 12px; border-radius: 13px; background: var(--well); }
+.summaryBox span { display: block; font-size: .73rem; color: var(--muted); font-weight: 730; }
+.summaryBox strong { display: block; margin-top: 3px; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .calls { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .calls li { min-width: 0; border: 1px solid var(--line) !important; border-radius: 13px; }
 .calls li a { padding: 12px; align-items: start; }
 .calls li a > svg { flex: none; color: #62846b; }
 .calls li time { display: none; }
 .empty { margin: 0; padding: 20px 4px; color: var(--muted); font-size: .88rem; }
-@media (max-width: 1150px) { .metrics, .root[data-role="employee"] .metrics, .root[data-role="team_leader"] .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } .calls { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1150px) { .metrics, .root[data-role="employee"] .metrics, .root[data-role="team_leader"] .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } .calls { grid-template-columns: repeat(3, minmax(0, 1fr)); } .summaryStrip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .root { gap: 12px; } .hero { flex-direction: column; gap: 12px; padding: 23px; border-radius: 20px; } .metrics, .root[data-role="employee"] .metrics, .root[data-role="team_leader"] .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; } .metric { min-height: 118px; padding: 13px; } .metric strong { font-size: 1.65rem; } .columns { grid-template-columns: 1fr; gap: 12px; } .calls { grid-template-columns: 1fr; } .panel { padding: 16px; } .panel header { flex-wrap: wrap; } }

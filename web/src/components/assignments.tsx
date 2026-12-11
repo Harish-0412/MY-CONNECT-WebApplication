@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { api, ApiError, type CrmAssignmentOwner, type CrmQueueLead } from "../lib/api";
+import { api, ApiError, type CrmAssignmentOwner, type CrmQueueLead, type Role } from "../lib/api";
 import { message } from "./identity-forms";
 import { Feedback, PageControls, usePanel } from "./management-panel";
 
-export default function Assignments({ ownBranch, ownTeam, onSessionExpired }: { ownBranch: string | null; ownTeam: string | null; onSessionExpired: () => void }) {
+export default function Assignments({ role, ownBranch, ownTeam, onSessionExpired }: { role?: Role; ownBranch: string | null; ownTeam: string | null; onSessionExpired: () => void }) {
   const options = usePanel(useCallback(() => ownTeam ? Promise.resolve(null) : api.workforceOptions(), [ownTeam]), onSessionExpired);
   const [branch, setBranch] = useState(ownBranch ?? "");
   const [page, setPage] = useState(1);
@@ -68,12 +68,20 @@ export default function Assignments({ ownBranch, ownTeam, onSessionExpired }: { 
   }
 
   return <section className="directory" aria-labelledby="assignments-title">
-    <header><h2 id="assignments-title">Assignment queue</h2></header>
+    <header className="section-actions">
+      <div>
+        <h2 id="assignments-title">Assignment queue</h2>
+        {role === "team_leader" && <p>Team queue · Assign or round-robin leads exclusively among verified members of your team.</p>}
+      </div>
+    </header>
     <div className="management-body">
       {ownBranch === null && <label>Branch<select value={scoped} onChange={(event) => {
         setBranch(event.target.value); setPage(1); setSelected({});
       }}>{options.data?.branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       <Feedback error={error || options.error || queue.error || owners.error} notice={notice} />
+      {owners.data && owners.data.length === 0 && (
+        <p className="empty-state">No active verified {ownTeam ? "team members" : "employees"} are eligible to receive work in this scope yet.</p>
+      )}
       <div className="section-actions">
         <label htmlFor="assignment-owner">Assign to</label>
         <select id="assignment-owner" value={employee} onChange={(event) => setEmployee(event.target.value)}>
@@ -94,7 +102,7 @@ export default function Assignments({ ownBranch, ownTeam, onSessionExpired }: { 
           <td>{lead.branch}</td>
           <td><time dateTime={lead.created_at}>{new Date(lead.created_at).toLocaleString()}</time></td>
         </tr>)}</tbody>
-      </table> : <p>No unassigned enquiries in this scope.</p>)}
+      </table> : <p className="empty-state">{ownTeam ? "No unassigned enquiries waiting in your team queue." : "No unassigned enquiries in this scope."}</p>)}
       {queue.data && <PageControls meta={queue.data.meta} change={(next) => { setPage(next); setSelected({}); }} label="Queue pages" />}
     </div>
   </section>;

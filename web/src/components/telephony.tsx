@@ -43,6 +43,7 @@ const oneTapOutcomes = new Set(["no_answer", "busy", "failed", "cancelled", "mis
 
 export default function TelephonyWorkspace({
   session,
+  focus = "full",
   initialLeadId = "",
   initialTaskId = "",
   initialCallId = "",
@@ -51,6 +52,7 @@ export default function TelephonyWorkspace({
   onSessionExpired,
 }: {
   session: EmployeeSession;
+  focus?: "full" | "callbacks" | "calls";
   initialLeadId?: string;
   initialTaskId?: string;
   initialCallId?: string;
@@ -378,14 +380,34 @@ export default function TelephonyWorkspace({
   const stageCatalogItems = catalog?.items.filter((item) => item.kind === "stage") ?? [];
   const showEndpointForm = editingEndpoint || endpointMissing || endpointIsCallerId;
 
+  const showDialerAndMetrics = focus === "full";
+  const showCallbacks = focus === "full" || focus === "callbacks";
+  const showCalls = focus === "full" || focus === "calls";
+  const showLiveMonitor = focus === "full" || focus === "calls" || Boolean(activeCall);
+  const headingText = focus === "callbacks"
+    ? (session.role === "employee" ? "My callbacks" : "Team callbacks")
+    : focus === "calls"
+      ? "Recent calls"
+      : (session.role === "team_leader" ? "Team calls" : "Calling workspace");
+  const subtitleText = focus === "callbacks"
+    ? (session.role === "employee" ? "Follow-up and missed-call callbacks assigned to you." : "Callbacks and follow-ups across your scope.")
+    : focus === "calls"
+      ? "Review completed call sessions, live legs, and pending call outcomes."
+      : "Place bridged outbound calls, log dispositions, and manage follow-up callbacks.";
+
   return (
     <section className={styles.workspace} aria-labelledby="telephony-title">
       <header className={styles.topBar}>
         <div className={styles.titleGroup}>
-          <h2 id="telephony-title">Calling workspace</h2>
-          <p>Place bridged outbound calls, log dispositions, and manage follow-up callbacks.</p>
+          <h2 id="telephony-title">{headingText}</h2>
+          <p>{subtitleText}</p>
         </div>
         <div className={styles.topActions}>
+          <div className={styles.segmented} role="navigation" aria-label="Calling sections">
+            <a href="#telephony" aria-current={focus === "full" ? "page" : undefined}>All calling</a>
+            <a href="#telephony/callbacks" aria-current={focus === "callbacks" ? "page" : undefined}>Callbacks</a>
+            <a href="#telephony/calls" aria-current={focus === "calls" ? "page" : undefined}>Recent calls</a>
+          </div>
           <span className={styles.providerBadge}>
             <span className={styles.providerDot} aria-hidden="true" />
             {(admission?.provider ?? providerName).toUpperCase()}
@@ -403,7 +425,7 @@ export default function TelephonyWorkspace({
         notice={listPanel.notice || detailPanel.notice || contextPanel.notice}
       />
 
-      {admission && (
+      {showDialerAndMetrics && admission && (
         <dl className={styles.metrics} aria-label="Calling availability">
           <div className={`${styles.metric} ${styles.metricAccent}`}>
             <div className={styles.metricTop}>
@@ -498,8 +520,8 @@ export default function TelephonyWorkspace({
         </form>
       )}
 
-      <div className={styles.bentoGrid}>
-        {canCall && (
+      {(showDialerAndMetrics || showLiveMonitor) && <div className={styles.bentoGrid}>
+        {showDialerAndMetrics && canCall && (
           <section className={styles.panel} aria-labelledby="start-call-title">
             <div className={styles.panelHeader}>
               <div>
@@ -669,7 +691,7 @@ export default function TelephonyWorkspace({
           </section>
         )}
 
-        <section className={styles.panel} aria-label="Live call monitor">
+        {showLiveMonitor && <section className={styles.panel} aria-label="Live call monitor">
           <div className={styles.panelHeader}>
             <div>
               <h3>{activeCall ? `${activeCall.direction === "outbound" ? "Outbound" : "Inbound"} · ${activeCall.destination_masked ?? "Masked"}` : "Live call monitor"}</h3>
@@ -869,10 +891,10 @@ export default function TelephonyWorkspace({
               <p>Start a call on the left or pick a recent call below to inspect legs, durations, and required dispositions.</p>
             </div>
           )}
-        </section>
-      </div>
+        </section>}
+      </div>}
 
-      <section className={styles.panel} aria-labelledby="dispositions-queue-title">
+      {showCalls && <section className={styles.panel} aria-labelledby="dispositions-queue-title">
         <div className={styles.panelHeader}>
           <div>
             <h3 id="dispositions-queue-title">Pending &amp; supervisor dispositions</h3>
@@ -982,14 +1004,14 @@ export default function TelephonyWorkspace({
                   </tr>
                 ))
               ) : (
-                <tr><td colSpan={6}>No dispositions in this queue.</td></tr>
+                <tr><td colSpan={6}>{session.role === "employee" ? "No calls awaiting an outcome." : "No dispositions in this queue."}</td></tr>
               )}
             </tbody>
           </table>
         </div>
-      </section>
+      </section>}
 
-      <section className={styles.panel} aria-labelledby="tasks-queue-title">
+      {showCallbacks && <section className={styles.panel} aria-labelledby="tasks-queue-title">
         <div className={styles.panelHeader}>
           <div>
             <h3 id="tasks-queue-title">Callback &amp; follow-up tasks</h3>
@@ -1057,14 +1079,14 @@ export default function TelephonyWorkspace({
                   </tr>
                 ))
               ) : (
-                <tr><td colSpan={7}>No callback or follow-up tasks in your scope.</td></tr>
+                <tr><td colSpan={7}>{session.role === "employee" ? "No callbacks assigned to you yet. When a follow-up or missed call is routed to you, it will appear here." : "No callback or follow-up tasks in your scope."}</td></tr>
               )}
             </tbody>
           </table>
         </div>
-      </section>
+      </section>}
 
-      <section className={styles.panel} aria-labelledby="recent-calls-title">
+      {showCalls && <section className={styles.panel} aria-labelledby="recent-calls-title">
         <div className={styles.panelHeader}>
           <div>
             <h3 id="recent-calls-title">Recent calls</h3>
@@ -1135,22 +1157,22 @@ export default function TelephonyWorkspace({
                   </tr>
                 ))
               ) : (
-                <tr><td colSpan={8}>No call sessions recorded in your scope yet.</td></tr>
+                <tr><td colSpan={8}>{session.role === "employee" ? "No call sessions recorded for your account yet." : "No call sessions recorded in your scope yet."}</td></tr>
               )}
             </tbody>
           </table>
         </div>
         {listPanel.data && <PageControls meta={listPanel.data.meta} change={setPage} label="Call pages" />}
-      </section>
+      </section>}
 
-      {isAdmin && (
+      {focus === "full" && isAdmin && (
         <CentralTelephonySettingsPanel
           onSessionExpired={onSessionExpired}
           onSaved={refreshAll}
         />
       )}
 
-      <TelephonyTrafficAndRoster
+      {focus === "full" && <TelephonyTrafficAndRoster
         overview={availabilityPanel.data}
         busy={availabilityPanel.busy}
         error={availabilityPanel.error}
@@ -1162,9 +1184,9 @@ export default function TelephonyWorkspace({
         onStatusFilterChange={setRosterStatusFilter}
         onStatusChange={changeMyStatus}
         onRefresh={() => availabilityPanel.refresh()}
-      />
+      />}
 
-      {isAdmin && (
+      {focus === "full" && isAdmin && (
         <section className={styles.panel} aria-labelledby="inbox-title">
           <div className={styles.panelHeader}>
             <div>

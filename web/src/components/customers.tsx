@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useState, type FormEvent } from "react";
-import { api, type CrmAttribution, type CrmCatalogItem, type CrmContact, type CrmEffectiveCatalog, type CrmLeadProfile } from "../lib/api";
+import { api, type CrmAttribution, type CrmCatalogItem, type CrmContact, type CrmEffectiveCatalog, type CrmLeadProfile, type Role } from "../lib/api";
 import { Feedback, PageControls, usePanel } from "./management-panel";
 import { ContactPreferenceTable } from "./privacy";
 
-type Props = { manage: boolean; canCall: boolean; onSessionExpired: () => void };
+type Props = { role?: Role; manage: boolean; canCall: boolean; onSessionExpired: () => void };
 const contactLink = (id: string) => "#customers/contact/" + encodeURIComponent(id);
 const leadLink = (id: string) => "#customers/lead/" + encodeURIComponent(id);
 
@@ -17,13 +17,21 @@ export default function Customers({ path, ...props }: Props & { path: string }) 
   return <Directory {...props} />;
 }
 
-function Directory({ manage, onSessionExpired }: Props) {
+function Directory({ role, manage, onSessionExpired }: Props) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const load = useCallback(() => api.contacts(page, query), [page, query]);
   const panel = usePanel(load, onSessionExpired);
+  const heading = role === "employee" ? "My leads"
+    : role === "team_leader" ? "Team leads"
+      : role === "branch_admin" ? "Branch leads" : "Customer directory";
+  const emptyText = role === "employee"
+    ? (query ? "No matching assigned leads." : "No leads assigned to you yet. Leads assigned by your team leader or administrator will appear here.")
+    : role === "team_leader"
+      ? (query ? "No matching leads in your team." : "No leads are assigned to your team yet.")
+      : (query ? "No matching contacts in your workspace." : "No contacts or leads in this scope yet.");
   return <section className="directory" aria-labelledby="customers-title">
-    <header className="section-actions"><h2 id="customers-title">Customer directory</h2>
+    <header className="section-actions"><h2 id="customers-title">{heading}</h2>
       {manage && <a href="#customers/new">New customer enquiry</a>}</header>
     <div className="management-body">
       <form className="form-actions" onSubmit={(event) => {
@@ -31,7 +39,7 @@ function Directory({ manage, onSessionExpired }: Props) {
       }}><label>Customer name<input name="q" type="search" maxLength={150} /></label><button>Search contacts</button></form>
       <Feedback error={panel.error} notice="" />
       {panel.data && <>{panel.data.data.length ? <ul className="structure-list">{panel.data.data.map((contact) => <li key={contact.id}>
-        <a href={contactLink(contact.id)}>{contact.name}</a><span>{contact.branch}</span></li>)}</ul> : <p>No matching contacts in your workspace.</p>}
+        <a href={contactLink(contact.id)}>{contact.name}</a><span>{contact.branch}</span></li>)}</ul> : <p className="empty-state">{emptyText}</p>}
         <PageControls meta={panel.data.meta} change={setPage} label="Contact pages" /></>}
     </div>
   </section>;

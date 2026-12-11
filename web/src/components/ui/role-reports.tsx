@@ -55,19 +55,30 @@ export default function RoleReports({
     return <div className={styles.loadNotice} role="status">Loading {isSuperAdmin ? "organization reporting" : "branch reports"}…</div>;
   }
 
-  const ops = data.operations;
+  const ops = data.operations ?? {
+    leads_in_scope: data.enquiries?.total ?? 0,
+    unassigned_leads: 0,
+    tasks_due_today: 0,
+    overdue_tasks: 0,
+    active_calls: 0,
+    pending_dispositions: 0,
+    leads: [],
+    tasks: [],
+    recent_calls: [],
+  };
   const health = ops.calling_health ?? {
     calls_today: 0, answered_today: 0, missed_or_failed_today: 0,
-    active_calls: ops.active_calls, pending_dispositions: ops.pending_dispositions,
+    active_calls: ops.active_calls ?? 0, pending_dispositions: ops.pending_dispositions ?? 0,
   };
   const alerts = ops.alerts ?? {
-    pending_invitations: data.people.invited, open_privacy_requests: 0,
+    pending_invitations: data.people?.invited ?? 0, open_privacy_requests: 0,
     recent_audit_count: 0, recent_audit: [], unread_notifications: 0, recent_notifications: [],
   };
   const branches = ops.breakdowns?.branches ?? [];
   const teams = ops.breakdowns?.teams ?? [];
   const members = ops.breakdowns?.members ?? [];
-  const maxDayCount = Math.max(1, ...data.enquiries.activity.map((item) => item.count));
+  const activity = data.enquiries?.activity ?? [];
+  const maxDayCount = Math.max(1, ...activity.map((item) => item.count));
   const dayFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", timeZone: "UTC" });
   const dateFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: data.timezone });
 
@@ -103,33 +114,33 @@ export default function RoleReports({
       <section className={styles.metrics} aria-label="Reporting summary totals">
         <Link href="/#customers" className={styles.metric}>
           <span className={styles.metricTop}><span>{isSuperAdmin ? "Organization leads" : "Branch pipeline"}</span><Contact size={16} /></span>
-          <strong>{ops.leads_in_scope.toLocaleString()}</strong>
-          <small>{data.enquiries.contacts.toLocaleString()} distinct contacts</small>
+          <strong>{(ops.leads_in_scope ?? 0).toLocaleString()}</strong>
+          <small>{(data.enquiries?.contacts ?? 0).toLocaleString()} distinct contacts</small>
         </Link>
         <Link href="/#assignments" className={styles.metric}>
           <span className={styles.metricTop}><span>Unassigned work</span><Users size={16} /></span>
-          <strong>{ops.unassigned_leads.toLocaleString()}</strong>
+          <strong>{(ops.unassigned_leads ?? 0).toLocaleString()}</strong>
           <small>Waiting for assignment</small>
         </Link>
         <Link href="/#telephony/callbacks" className={styles.metric}>
           <span className={styles.metricTop}><span>Overdue callbacks</span><CircleAlert size={16} /></span>
-          <strong>{ops.overdue_tasks.toLocaleString()}</strong>
-          <small>{ops.tasks_due_today.toLocaleString()} due today</small>
+          <strong>{(ops.overdue_tasks ?? 0).toLocaleString()}</strong>
+          <small>{(ops.tasks_due_today ?? 0).toLocaleString()} due today</small>
         </Link>
         <Link href="/#telephony/calls" className={styles.metric}>
           <span className={styles.metricTop}><span>Calls today</span><PhoneCall size={16} /></span>
-          <strong>{health.calls_today.toLocaleString()}</strong>
-          <small>{health.answered_today.toLocaleString()} answered · {health.missed_or_failed_today.toLocaleString()} missed/failed</small>
+          <strong>{(health.calls_today ?? 0).toLocaleString()}</strong>
+          <small>{(health.answered_today ?? 0).toLocaleString()} answered · {(health.missed_or_failed_today ?? 0).toLocaleString()} missed/failed</small>
         </Link>
         <Link href="/#telephony" className={styles.metric}>
           <span className={styles.metricTop}><span>Pending outcomes</span><CalendarClock size={16} /></span>
-          <strong>{health.pending_dispositions.toLocaleString()}</strong>
-          <small>{health.active_calls.toLocaleString()} live call(s) now</small>
+          <strong>{(health.pending_dispositions ?? 0).toLocaleString()}</strong>
+          <small>{(health.active_calls ?? 0).toLocaleString()} live call(s) now</small>
         </Link>
         <Link href="/organization#workforce" className={styles.metric}>
           <span className={styles.metricTop}><span>Active staff</span><ShieldCheck size={16} /></span>
-          <strong>{data.people.active.toLocaleString()}</strong>
-          <small>{data.people.invited.toLocaleString()} invitation(s) pending</small>
+          <strong>{(data.people?.active ?? 0).toLocaleString()}</strong>
+          <small>{(data.people?.invited ?? 0).toLocaleString()} invitation(s) pending</small>
         </Link>
       </section>
 
@@ -236,7 +247,7 @@ export default function RoleReports({
             <BarChart3 size={18} aria-hidden="true" />
           </header>
           <div className={styles.bars} role="img" aria-label="14 day enquiry activity">
-            {data.enquiries.activity.map((day) => (
+            {activity.map((day) => (
               <div key={day.date} className={styles.barCol} title={`${day.date}: ${day.count}`}>
                 <div
                   className={styles.barFill}

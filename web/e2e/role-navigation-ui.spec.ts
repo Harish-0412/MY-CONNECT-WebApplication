@@ -206,3 +206,10 @@ test("super admin sees Branches, Governance, Audit and Organization reporting", 
   await expect(page.getByRole("heading", { name: "Acme Connect operational report" })).toBeVisible();
   await expect(page.getByRole("rowheader", { name: "Bengaluru" })).toBeVisible();
 });
+
+test("dashboard tolerates missing operations payload from an older backend deploy", async ({ page }) => {
+  await setupRole(page, "super_admin", { operations: undefined });
+  await page.goto("/#workspace/super-admin");
+  await expect(page.getByRole("heading", { name: "Organization workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Every branch, one clear view" })).toBeVisible();
+});

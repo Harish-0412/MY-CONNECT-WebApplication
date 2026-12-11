@@ -36,7 +36,20 @@ const copy = {
 export default function RoleOperations({ session, data }: { session: EmployeeSession; data: WorkspaceDashboard }) {
   const role = session.role;
   const content = copy[role];
-  const operations = data.operations;
+  const operations = data.operations ?? {
+    leads_in_scope: data.enquiries?.total ?? 0,
+    unassigned_leads: 0,
+    tasks_due_today: 0,
+    overdue_tasks: 0,
+    active_calls: 0,
+    pending_dispositions: 0,
+    leads: data.enquiries?.recent?.map((item) => ({ ...item, owner_name: null })) ?? [],
+    tasks: [],
+    recent_calls: [],
+  };
+  const leadsList = operations.leads ?? [];
+  const tasksList = operations.tasks ?? [];
+  const recentCallsList = operations.recent_calls ?? [];
   const canReadTelephony = session.permissions.includes("telephony.read");
   const canCall = session.permissions.includes("telephony.call");
   const canReadInbox = session.permissions.includes("notification.read");
@@ -44,10 +57,10 @@ export default function RoleOperations({ session, data }: { session: EmployeeSes
 
   const health = operations.calling_health ?? {
     calls_today: 0, answered_today: 0, missed_or_failed_today: 0,
-    active_calls: operations.active_calls, pending_dispositions: operations.pending_dispositions,
+    active_calls: operations.active_calls ?? 0, pending_dispositions: operations.pending_dispositions ?? 0,
   };
   const alerts = operations.alerts ?? {
-    pending_invitations: data.people.invited, open_privacy_requests: 0,
+    pending_invitations: data.people?.invited ?? 0, open_privacy_requests: 0,
     recent_audit_count: 0, recent_audit: [], unread_notifications: 0, recent_notifications: [],
   };
   const branches = operations.breakdowns?.branches ?? [];
@@ -55,32 +68,32 @@ export default function RoleOperations({ session, data }: { session: EmployeeSes
   const members = operations.breakdowns?.members ?? [];
 
   const isEmployeeWithoutWork = role === "employee"
-    && operations.leads_in_scope === 0
-    && operations.tasks_due_today === 0
-    && operations.overdue_tasks === 0
-    && operations.active_calls === 0
-    && operations.pending_dispositions === 0
-    && operations.leads.length === 0
-    && operations.tasks.length === 0
-    && operations.recent_calls.length === 0;
+    && (operations.leads_in_scope ?? 0) === 0
+    && (operations.tasks_due_today ?? 0) === 0
+    && (operations.overdue_tasks ?? 0) === 0
+    && (operations.active_calls ?? 0) === 0
+    && (operations.pending_dispositions ?? 0) === 0
+    && leadsList.length === 0
+    && tasksList.length === 0
+    && recentCallsList.length === 0;
 
   const metrics = role === "employee" ? [
-    { label: "My leads", value: operations.leads_in_scope, icon: Contact, href: "#customers", detail: "Assigned to you" },
-    { label: "Due today", value: operations.tasks_due_today, icon: CalendarClock, href: "#telephony/callbacks", detail: "Callbacks and follow-ups" },
-    { label: "Overdue", value: operations.overdue_tasks, icon: CircleAlert, href: "#telephony/callbacks", detail: "Needs your attention" },
-    { label: "Calls awaiting outcome", value: operations.pending_dispositions, icon: PhoneCall, href: "#telephony/calls", detail: "Complete the call record" },
+    { label: "My leads", value: operations.leads_in_scope ?? 0, icon: Contact, href: "#customers", detail: "Assigned to you" },
+    { label: "Due today", value: operations.tasks_due_today ?? 0, icon: CalendarClock, href: "#telephony/callbacks", detail: "Callbacks and follow-ups" },
+    { label: "Overdue", value: operations.overdue_tasks ?? 0, icon: CircleAlert, href: "#telephony/callbacks", detail: "Needs your attention" },
+    { label: "Calls awaiting outcome", value: operations.pending_dispositions ?? 0, icon: PhoneCall, href: "#telephony/calls", detail: "Complete the call record" },
   ] : role === "team_leader" ? [
-    { label: "Team leads", value: operations.leads_in_scope, icon: Contact, href: "#customers", detail: "Across your team" },
-    { label: "Team queue", value: operations.unassigned_leads, icon: Users, href: "#assignments", detail: "Ready to distribute" },
-    { label: "Overdue follow-ups", value: operations.overdue_tasks, icon: CalendarClock, href: "#telephony/callbacks", detail: "Team callbacks" },
-    { label: "Outcomes pending", value: operations.pending_dispositions, icon: PhoneCall, href: "#telephony/calls", detail: "Team calls to review" },
+    { label: "Team leads", value: operations.leads_in_scope ?? 0, icon: Contact, href: "#customers", detail: "Across your team" },
+    { label: "Team queue", value: operations.unassigned_leads ?? 0, icon: Users, href: "#assignments", detail: "Ready to distribute" },
+    { label: "Overdue follow-ups", value: operations.overdue_tasks ?? 0, icon: CalendarClock, href: "#telephony/callbacks", detail: "Team callbacks" },
+    { label: "Outcomes pending", value: operations.pending_dispositions ?? 0, icon: PhoneCall, href: "#telephony/calls", detail: "Team calls to review" },
   ] : [
-    { label: role === "branch_admin" ? "Branch pipeline" : "All enquiries", value: operations.leads_in_scope, icon: Contact, href: "#customers", detail: "Visible in your scope" },
-    { label: "Unassigned", value: operations.unassigned_leads, icon: Users, href: "#assignments", detail: "Waiting for an owner" },
-    { label: "Due today", value: operations.tasks_due_today, icon: CalendarClock, href: "#telephony/callbacks", detail: "Upcoming callbacks" },
-    { label: "Live calls", value: operations.active_calls, icon: PhoneCall, href: "#telephony", detail: "In progress" },
-    { label: "Overdue", value: operations.overdue_tasks, icon: CircleAlert, href: "#telephony/callbacks", detail: "Needs attention" },
-    { label: "Outcomes pending", value: operations.pending_dispositions, icon: PhoneCall, href: "#telephony/calls", detail: "Unresolved call records" },
+    { label: role === "branch_admin" ? "Branch pipeline" : "All enquiries", value: operations.leads_in_scope ?? 0, icon: Contact, href: "#customers", detail: "Visible in your scope" },
+    { label: "Unassigned", value: operations.unassigned_leads ?? 0, icon: Users, href: "#assignments", detail: "Waiting for an owner" },
+    { label: "Due today", value: operations.tasks_due_today ?? 0, icon: CalendarClock, href: "#telephony/callbacks", detail: "Upcoming callbacks" },
+    { label: "Live calls", value: operations.active_calls ?? 0, icon: PhoneCall, href: "#telephony", detail: "In progress" },
+    { label: "Overdue", value: operations.overdue_tasks ?? 0, icon: CircleAlert, href: "#telephony/callbacks", detail: "Needs attention" },
+    { label: "Outcomes pending", value: operations.pending_dispositions ?? 0, icon: PhoneCall, href: "#telephony/calls", detail: "Unresolved call records" },
   ];
 
   const time = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: data.timezone });
@@ -379,9 +392,9 @@ export default function RoleOperations({ session, data }: { session: EmployeeSes
               </div>
               <Link href="#telephony/callbacks">Open callbacks <ArrowUpRight size={15} /></Link>
             </header>
-            {operations.tasks.length ? (
+            {tasksList.length ? (
               <ul>
-                {operations.tasks.map((task) => (
+                {tasksList.map((task) => (
                   <li key={task.id}>
                     <Link href={`#telephony/task/${encodeURIComponent(task.id)}`}>
                       <span>
@@ -416,9 +429,9 @@ export default function RoleOperations({ session, data }: { session: EmployeeSes
             </div>
             <Link href="#customers">{role === "employee" ? "View My leads" : "Open directory"} <ArrowUpRight size={15} /></Link>
           </header>
-          {operations.leads.length ? (
+          {leadsList.length ? (
             <ul>
-              {operations.leads.map((lead) => (
+              {leadsList.map((lead) => (
                 <li key={lead.id} className={styles.rowLinkWrap}>
                   <Link href={`#customers/lead/${encodeURIComponent(lead.id)}`}>
                     <span>
@@ -494,9 +507,9 @@ export default function RoleOperations({ session, data }: { session: EmployeeSes
             </div>
             <Link href="#telephony/calls">View recent calls <ArrowUpRight size={15} /></Link>
           </header>
-          {operations.recent_calls.length ? (
+          {recentCallsList.length ? (
             <ul className={styles.calls}>
-              {operations.recent_calls.map((call) => (
+              {recentCallsList.map((call) => (
                 <li key={call.id}>
                   <Link href={`#telephony/call/${encodeURIComponent(call.id)}`}>
                     <PhoneCall size={17} aria-hidden="true" />

@@ -13,7 +13,7 @@
 [![Firebase FCM](https://img.shields.io/badge/Firebase-Auth%20%26%20FCM-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](api/config/firebase.php)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](compose.yaml)
 
-[Demo Walkthrough](#-demo-walkthrough) • [Why MY CONNECT](#-what-makes-my-connect-unique) • [Capabilities](#-core-capabilities) • [Architecture](#-system-architecture) • [Quick Start](#-getting-started) • [Verification](#-verification--ci) • [Roadmap](#-roadmap--planned-integrations)
+[Interactive Preview](#-interactive-preview) • [Why MY CONNECT](#-what-makes-my-connect-unique) • [Capabilities](#-core-capabilities) • [Architecture](#-system-architecture) • [Quick Start](#-getting-started) • [Verification](#-verification--ci) • [Roadmap](#-roadmap--planned-integrations)
 
 </div>
 
@@ -23,15 +23,9 @@
 
 ---
 
-## 🎬 Demo Walkthrough
+## 🌐 Interactive Preview
 
-> [!NOTE]
-> **Video Embed Ready:** Upload your compressed demo clip (`< 10 MB`) to a GitHub issue or paste your hosted video / release asset link on the line below to render an interactive player directly in this README.
-
-<!-- Replace the placeholder line below with your GitHub user-attachments video URL (e.g. https://github.com/user-attachments/assets/<id>) or hosted demo link -->
-📹 **Application Demo Video:** *Pending upload — attach a compressed clip (`< 10 MB`) via GitHub Issues or link a hosted walkthrough URL here.*
-
-You can also explore the application locally right away via:
+Explore the application experience directly without provisioning external telephony credentials:
 - **`/welcome`** — Interactive product landing experience with scroll-linked feature showcase, role scope diagram, and guided preview tour ([landing-page.md](docs/landing-page.md)).
 - **`/demo`** — Isolated Phase 0 interactive fixture workspace (when `PHASE0_DEMO_SESSIONS=true` or built with `NEXT_PUBLIC_PAGES_PREVIEW=true` for GitHub Pages).
 
